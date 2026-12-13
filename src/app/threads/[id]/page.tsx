@@ -4,14 +4,12 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { z } from "zod";
 import { AutoRefresh } from "@/components/auto-refresh";
-import { HighlightedExcerpt } from "@/components/highlighted-excerpt";
 import { RunStatusBadge } from "@/components/run-status-badge";
-import type { MentionClass } from "@/lib/extraction";
+import { SkillExcerpts } from "@/components/skill-excerpts";
 import { formatPercent, formatUtc } from "@/lib/format";
 import { SKILL_LABELS } from "@/lib/skills";
 import {
   getSkillDemand,
-  getSkillExcerpts,
   getThreadOverview,
   type RunSummary,
   type SkillDemand,
@@ -24,10 +22,10 @@ const threadIdSchema = z.coerce.number().int().positive();
 export default function ThreadPage(props: PageProps<"/threads/[id]">) {
   return (
     <main className="mx-auto w-full max-w-4xl px-6 py-12">
-      <Link href="/" className="text-sm text-zinc-500 hover:text-zinc-900">
+      <Link href="/" className="text-sm text-muted hover:text-fg">
         ← All runs
       </Link>
-      <Suspense fallback={<p className="mt-6 text-sm text-zinc-500">Loading thread…</p>}>
+      <Suspense fallback={<p className="mt-6 text-sm text-muted">Loading thread…</p>}>
         <ThreadView {...props} />
       </Suspense>
     </main>
@@ -58,12 +56,12 @@ async function ThreadView({ params, searchParams }: PageProps<"/threads/[id]">) 
       <header className="mt-6 flex items-start justify-between gap-6">
         <div className="min-w-0">
           <h1 className="text-2xl font-semibold tracking-tight">{overview.title ?? `HN item ${threadId}`}</h1>
-          <p className="mt-1 text-sm text-zinc-500">
+          <p className="mt-1 text-sm text-muted">
             <a
               href={`https://news.ycombinator.com/item?id=${threadId}`}
               target="_blank"
               rel="noreferrer"
-              className="underline decoration-zinc-300 underline-offset-2 hover:text-zinc-900"
+              className="underline decoration-line underline-offset-2 hover:text-fg"
             >
               View on HN
             </a>
@@ -94,9 +92,9 @@ async function ThreadView({ params, searchParams }: PageProps<"/threads/[id]">) 
 
 function NotAnalysed({ threadId }: { threadId: number }) {
   return (
-    <div className="mt-6 rounded-xl border border-dashed border-zinc-300 bg-white p-10 text-center">
+    <div className="mt-6 rounded-xl border border-dashed border-line bg-panel p-10 text-center">
       <h1 className="text-lg font-semibold">HN item {threadId} has not been analysed</h1>
-      <p className="mt-1 text-sm text-zinc-500">Start a run to fetch the thread and count the skills in it.</p>
+      <p className="mt-1 text-sm text-muted">Start a run to fetch the thread and count the skills in it.</p>
       <div className="mt-4 flex justify-center">
         <RerunButton threadId={threadId} label="Analyse thread" />
       </div>
@@ -109,28 +107,28 @@ function RunBanner({ run, hasEarlierData }: { run: RunSummary; hasEarlierData: b
     const total = run.totalComments;
     const width = total ? `${Math.round((run.processedComments / total) * 100)}%` : "0%";
     return (
-      <div role="status" className="mt-6 rounded-xl border border-blue-200 bg-blue-50 p-4">
+      <div role="status" className="mt-6 rounded-xl border border-accent/40 bg-accent/10 p-4">
         <div className="flex items-center justify-between text-sm">
-          <span className="font-medium text-blue-900">
+          <span className="font-medium text-fg">
             {total === null ? "Fetching thread…" : `Processing comments: ${run.processedComments} of ${total}`}
           </span>
           <RunStatusBadge status="running" />
         </div>
-        <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-blue-100">
-          <div className="h-full rounded-full bg-blue-600 transition-all" style={{ width }} />
+        <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-raised">
+          <div className="h-full rounded-full bg-accent transition-all" style={{ width }} />
         </div>
       </div>
     );
   }
   if (run.status === "failed") {
     return (
-      <div role="alert" className="mt-6 rounded-xl border border-red-200 bg-red-50 p-4">
+      <div role="alert" className="mt-6 rounded-xl border border-red-500/40 bg-red-500/10 p-4">
         <div className="flex items-center justify-between text-sm">
-          <span className="font-medium text-red-900">The last run failed</span>
+          <span className="font-medium text-red-200">The last run failed</span>
           <RunStatusBadge status="failed" />
         </div>
-        {run.error && <p className="mt-2 font-mono text-xs break-words text-red-800">{run.error}</p>}
-        <p className="mt-2 text-xs text-red-700">
+        {run.error && <p className="mt-2 font-mono text-xs break-words text-red-300">{run.error}</p>}
+        <p className="mt-2 text-xs text-red-300">
           Started {formatUtc(run.startedAt)}.
           {hasEarlierData ? " Counts below come from earlier data." : " No data has been stored for this thread."}
         </p>
@@ -138,7 +136,7 @@ function RunBanner({ run, hasEarlierData }: { run: RunSummary; hasEarlierData: b
     );
   }
   return (
-    <p className="mt-4 text-xs text-zinc-500">
+    <p className="mt-4 text-xs text-muted">
       Last run completed {run.finishedAt ? formatUtc(run.finishedAt) : ""} · {run.processedComments} comments processed
     </p>
   );
@@ -152,11 +150,11 @@ function CommentCounts({ overview }: { overview: ThreadOverview }) {
     { label: "Deleted, dead or empty", value: overview.excluded, isPrimary: false },
   ];
   return (
-    <dl className="mt-6 grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-zinc-200 bg-zinc-200 sm:grid-cols-4">
+    <dl className="mt-6 grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-line bg-line sm:grid-cols-4">
       {items.map((item) => (
-        <div key={item.label} className="bg-white p-4">
-          <dt className="text-xs text-zinc-500">{item.label}</dt>
-          <dd className={`mt-1 text-2xl tabular-nums ${item.isPrimary ? "font-semibold" : "text-zinc-700"}`}>
+        <div key={item.label} className="bg-panel p-4">
+          <dt className="text-xs text-muted">{item.label}</dt>
+          <dd className={`mt-1 text-2xl tabular-nums ${item.isPrimary ? "font-semibold" : "text-fg/80"}`}>
             {item.value}
           </dd>
         </div>
@@ -167,8 +165,8 @@ function CommentCounts({ overview }: { overview: ThreadOverview }) {
 
 function ClassExplainer() {
   return (
-    <section className="mt-8 text-sm text-zinc-600">
-      <h2 className="font-medium text-zinc-900">How skills are counted</h2>
+    <section className="mt-8 text-sm text-muted">
+      <h2 className="font-medium text-fg">How skills are counted</h2>
       <p className="mt-1">
         Each eligible posting is split into sentences. A skill counts as <strong>asked for</strong> when a sentence
         naming it reads as a requirement (&ldquo;experience with&rdquo;, &ldquo;you have&rdquo;, &ldquo;must&rdquo;)
@@ -196,7 +194,7 @@ function SkillTable({
 }) {
   if (demand.length === 0) {
     return (
-      <p className="mt-6 rounded-xl border border-dashed border-zinc-300 bg-white p-6 text-center text-sm text-zinc-500">
+      <p className="mt-6 rounded-xl border border-dashed border-line bg-panel p-6 text-center text-sm text-muted">
         {isRunning
           ? "Skill counts appear here as comments are processed."
           : "No skills found. The thread has no eligible postings, or none name a skill on the list."}
@@ -205,47 +203,47 @@ function SkillTable({
   }
   const maxDemand = Math.max(1, ...demand.map((row) => row.demandPostings));
   return (
-    <section className="mt-6 overflow-hidden rounded-xl border border-zinc-200 bg-white">
-      <div className="grid grid-cols-[minmax(0,10rem)_1fr_4.5rem_4.5rem_5rem] gap-4 border-b border-zinc-200 bg-zinc-50 px-4 py-2 text-xs font-medium text-zinc-500 uppercase">
+    <section className="mt-6 overflow-hidden rounded-xl border border-line bg-panel">
+      <div className="grid grid-cols-[minmax(0,10rem)_1fr_4.5rem_4.5rem_5rem] gap-4 border-b border-line bg-raised px-4 py-2 text-xs font-medium text-muted uppercase">
         <span>Skill</span>
         <span>Asked for in postings</span>
         <span className="text-right">Required</span>
         <span className="text-right">Preferred</span>
         <span className="text-right">Mentioned</span>
       </div>
-      <ul className="divide-y divide-zinc-100">
+      <ul className="divide-y divide-line/60">
         {demand.map((row) => {
           const isSelected = row.skillKey === selectedSkill;
           return (
-            <li key={row.skillKey} className={isSelected ? "bg-orange-50/40" : undefined}>
+            <li key={row.skillKey} className={isSelected ? "bg-accent/10" : undefined}>
               <Link
                 href={isSelected ? `/threads/${threadId}` : `/threads/${threadId}?skill=${row.skillKey}`}
                 scroll={false}
                 aria-expanded={isSelected}
-                className="grid grid-cols-[minmax(0,10rem)_1fr_4.5rem_4.5rem_5rem] items-center gap-4 px-4 py-2.5 text-sm hover:bg-zinc-50"
+                className="grid grid-cols-[minmax(0,10rem)_1fr_4.5rem_4.5rem_5rem] items-center gap-4 px-4 py-2.5 text-sm hover:bg-raised"
               >
                 <span className="truncate font-medium">
-                  <span className="mr-1 inline-block w-3 text-zinc-400">{isSelected ? "▾" : "▸"}</span>
+                  <span className="mr-1 inline-block w-3 text-faint">{isSelected ? "▾" : "▸"}</span>
                   {SKILL_LABELS[row.skillKey] ?? row.skillKey}
                 </span>
                 <span className="flex items-center gap-3">
-                  <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-zinc-100">
+                  <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-raised">
                     <span
-                      className="block h-full rounded-full bg-orange-500"
+                      className="block h-full rounded-full bg-accent"
                       style={{ width: `${(row.demandPostings / maxDemand) * 100}%` }}
                     />
                   </span>
-                  <span className="w-20 text-right text-zinc-700 tabular-nums">
+                  <span className="w-20 text-right text-fg/80 tabular-nums">
                     {row.demandPostings} · {formatPercent(row.demandPostings, eligiblePostings)}
                   </span>
                 </span>
-                <span className="text-right text-zinc-600 tabular-nums">{row.requestedPostings}</span>
-                <span className="text-right text-zinc-600 tabular-nums">{row.preferredPostings}</span>
-                <span className="text-right text-zinc-600 tabular-nums">{row.mentionedPostings}</span>
+                <span className="text-right text-muted tabular-nums">{row.requestedPostings}</span>
+                <span className="text-right text-muted tabular-nums">{row.preferredPostings}</span>
+                <span className="text-right text-muted tabular-nums">{row.mentionedPostings}</span>
               </Link>
               {isSelected && (
-                <Suspense fallback={<p className="px-4 pb-4 text-sm text-zinc-500">Loading excerpts…</p>}>
-                  <Excerpts threadId={threadId} skillKey={row.skillKey} />
+                <Suspense fallback={<p className="px-4 pb-4 text-sm text-muted">Loading excerpts…</p>}>
+                  <SkillExcerpts threadId={threadId} skillKey={row.skillKey} className="px-4 pb-4" />
                 </Suspense>
               )}
             </li>
@@ -253,42 +251,5 @@ function SkillTable({
         })}
       </ul>
     </section>
-  );
-}
-
-const CLASS_LABELS: Record<MentionClass, { label: string; className: string }> = {
-  requested: { label: "Required", className: "bg-orange-100 text-orange-800" },
-  preferred: { label: "Preferred", className: "bg-amber-100 text-amber-800" },
-  stack: { label: "Stack", className: "bg-zinc-100 text-zinc-700" },
-  header: { label: "Header", className: "bg-zinc-100 text-zinc-700" },
-  unclassified: { label: "Other", className: "bg-zinc-100 text-zinc-500" },
-};
-
-async function Excerpts({ threadId, skillKey }: { threadId: number; skillKey: string }) {
-  const excerpts = await getSkillExcerpts(threadId, skillKey);
-  return (
-    <ul className="space-y-2 px-4 pb-4">
-      {excerpts.map((excerpt, index) => {
-        const classStyle = CLASS_LABELS[excerpt.mentionClass];
-        return (
-          <li key={`${excerpt.commentId}-${index}`} className="rounded-lg border border-zinc-200 bg-white p-3">
-            <div className="flex items-center justify-between gap-3 text-xs">
-              <span className={`rounded px-1.5 py-0.5 font-medium ${classStyle.className}`}>{classStyle.label}</span>
-              <a
-                href={`https://news.ycombinator.com/item?id=${excerpt.commentId}`}
-                target="_blank"
-                rel="noreferrer"
-                className="text-zinc-500 hover:text-zinc-900"
-              >
-                {excerpt.author ?? "unknown"} on HN ↗
-              </a>
-            </div>
-            <p className="mt-2 text-sm leading-relaxed text-zinc-800">
-              <HighlightedExcerpt text={excerpt.excerpt} skillKey={skillKey} />
-            </p>
-          </li>
-        );
-      })}
-    </ul>
   );
 }

@@ -62,6 +62,18 @@ export async function listRecentRuns(limit = 20): Promise<RunSummary[]> {
   `;
 }
 
+export async function getLatestThreadId(): Promise<number | null> {
+  const sql = getSql();
+  const rows = await sql<{ id: number }[]>`
+    select t.id::integer as id
+    from hiring_threads t
+    where exists (select 1 from comments c where c.thread_id = t.id and c.eligibility = 'posting')
+    order by t.posted_at desc
+    limit 1
+  `;
+  return rows[0]?.id ?? null;
+}
+
 export async function getThreadOverview(threadId: number): Promise<ThreadOverview | null> {
   const sql = getSql();
   const [threadRows, runRows, countRows] = await Promise.all([

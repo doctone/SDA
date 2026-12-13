@@ -4,3 +4,18 @@
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
 }
+
+@theme {
+  --color-canvas: #0b0b0d;
+  --color-panel: #121215;
+  --color-raised: #1b1b20;
+  --color-line: #26262d;
+  --color-fg: #ececef;
+  --color-muted: #9a9aa5;
+  --color-faint: #6b6b75;
+  --color-accent: #ff6600;
+}
+
+html {
+  color-scheme: dark;
+}

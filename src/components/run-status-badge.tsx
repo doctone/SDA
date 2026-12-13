@@ -1,9 +1,9 @@
 import type { RunStatus } from "@/lib/thread-data";
 
 const STYLES: Record<RunStatus, { label: string; className: string }> = {
-  running: { label: "Running", className: "bg-blue-50 text-blue-700 ring-blue-200" },
-  completed: { label: "Completed", className: "bg-green-50 text-green-700 ring-green-200" },
-  failed: { label: "Failed", className: "bg-red-50 text-red-700 ring-red-200" },
+  running: { label: "Running", className: "bg-accent/15 text-orange-300 ring-accent/40" },
+  completed: { label: "Completed", className: "bg-green-500/10 text-green-300 ring-green-500/30" },
+  failed: { label: "Failed", className: "bg-red-500/10 text-red-300 ring-red-500/30" },
 };
 
 export function RunStatusBadge({ status }: { status: RunStatus }) {

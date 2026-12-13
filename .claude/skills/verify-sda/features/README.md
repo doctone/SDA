@@ -31,6 +31,7 @@ Each feature file starts with an H1 title and one paragraph on the user-visible 
 
 ## Features
 
+- [Demand board](./demand-board.md) covers the home page board for the latest thread, its ranking by mentions, and the excerpt side panel.
 - [Start a run](./start-run.md) covers the home page input, validation, the redirect into a live run, and the recent-runs list.
 - [Thread results](./thread-results.md) covers the comment totals, the counting explainer, the ranked skill table, and the highlighted excerpts with HN links.
 - [Failed run](./failed-run.md) covers the failed banner, the error text, the no-data copy, and the failed row on the home page.

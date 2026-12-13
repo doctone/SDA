@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
+import Link from "next/link";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -20,7 +21,18 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className={`${geistSans.variable} ${geistMono.variable}`}>
-      <body className="min-h-screen bg-zinc-50 font-sans text-zinc-900 antialiased">{children}</body>
+      <body className="min-h-screen bg-canvas font-sans text-fg antialiased">
+        <header className="border-b border-line">
+          <div className="mx-auto flex w-full max-w-6xl items-center gap-3 px-6 py-3">
+            <Link href="/" className="flex items-center gap-2 font-mono text-sm font-semibold">
+              <span aria-hidden className="size-3.5 rounded-[3px] bg-accent" />
+              sda
+            </Link>
+            <span className="font-mono text-xs text-faint">skills in HN &ldquo;Who is hiring?&rdquo; threads</span>
+          </div>
+        </header>
+        {children}
+      </body>
     </html>
   );
 }
