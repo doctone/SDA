@@ -1,21 +1,93 @@
 @import "tailwindcss";
+@import "@fontsource-variable/space-grotesk";
+@import "@fontsource/space-mono/400.css";
+@import "@fontsource/space-mono/700.css";
 
-@theme inline {
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
+/* Editorial mono design system. See docs/design-system.md. */
 
 @theme {
-  --color-canvas: #0b0b0d;
-  --color-panel: #121215;
-  --color-raised: #1b1b20;
-  --color-line: #26262d;
-  --color-fg: #ececef;
-  --color-muted: #9a9aa5;
-  --color-faint: #6b6b75;
-  --color-accent: #ff6600;
+  --font-sans: "Space Mono", ui-monospace, monospace;
+  --font-display: "Space Grotesk Variable", ui-sans-serif, system-ui, sans-serif;
+
+  --color-canvas: #fbf8f2;
+  --color-raised: #f0ebe0;
+  --color-fg: #121212;
+  --color-muted: #565450;
+  --color-faint: #6c6963;
+  --color-line: #cfc9bc;
+
+  --color-success: #1c6b41;
+  --color-danger: #a62a1b;
 }
 
-html {
-  color-scheme: dark;
+@layer base {
+  html {
+    color-scheme: light;
+    background-color: var(--color-canvas);
+  }
+
+  h1,
+  h2 {
+    font-family: var(--font-display);
+    text-wrap: balance;
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--color-fg);
+    outline-offset: 2px;
+  }
+}
+
+@layer components {
+  /* Type */
+  .title {
+    @apply font-display text-4xl leading-none font-bold tracking-tight uppercase sm:text-6xl;
+  }
+  .eyebrow {
+    @apply text-xs font-bold tracking-[0.12em] uppercase;
+  }
+  .section-bar {
+    @apply bg-fg px-4 py-3 text-xs font-bold tracking-[0.12em] text-canvas uppercase;
+    font-family: var(--font-sans);
+  }
+  .wordmark {
+    @apply font-display text-lg font-bold tracking-tight uppercase;
+  }
+  .link {
+    @apply underline decoration-1 underline-offset-4 hover:bg-fg hover:text-canvas;
+  }
+
+  /* Surfaces */
+  .card {
+    @apply border-2 border-fg;
+  }
+  .card-inset {
+    @apply border border-fg bg-canvas;
+  }
+  .card-empty {
+    @apply border-2 border-dashed border-fg text-center;
+  }
+
+  /* Controls */
+  .btn {
+    @apply inline-flex cursor-pointer items-center justify-center border-2 border-fg px-4 py-2 text-xs font-bold tracking-[0.12em] uppercase transition-colors disabled:cursor-default disabled:opacity-60 motion-reduce:transition-none;
+  }
+  .btn-primary {
+    @apply bg-fg text-canvas hover:bg-canvas hover:text-fg;
+  }
+  .btn-secondary {
+    @apply bg-canvas text-fg hover:bg-fg hover:text-canvas;
+  }
+
+  .badge {
+    @apply inline-flex items-center border px-2 py-0.5 text-xs;
+  }
+
+  /* Data */
+  .meter {
+    @apply h-2.5 overflow-hidden bg-raised;
+  }
+  .meter-fill {
+    @apply block h-full bg-fg;
+  }
 }

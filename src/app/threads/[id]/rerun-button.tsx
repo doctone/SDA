@@ -11,12 +11,12 @@ export function RerunButton({ threadId, label }: { threadId: number; label: stri
       <button
         type="submit"
         disabled={isPending}
-        className="rounded-lg border border-line bg-panel px-3 py-1.5 text-sm font-medium text-fg hover:bg-raised disabled:opacity-60"
+        className={`btn ${label === "Analyse thread" ? "btn-primary" : "btn-secondary"}`}
       >
         {isPending ? "Starting…" : label}
       </button>
       {state.message && (
-        <p role="alert" className="text-xs text-red-300">
+        <p role="alert" className="text-xs text-danger">
           {state.message}
         </p>
       )}

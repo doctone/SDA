@@ -11,7 +11,7 @@ export function HighlightedExcerpt({ text, skillKey }: { text: string; skillKey:
     <>
       {parts.map((part, index) =>
         index % 2 === 1 ? (
-          <mark key={index} className="rounded bg-accent/25 px-0.5 font-medium text-orange-200">
+          <mark key={index} className="bg-fg px-0.5 font-bold text-canvas">
             {part}
           </mark>
         ) : (

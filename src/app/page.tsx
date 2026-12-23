@@ -18,13 +18,14 @@ import {
 
 export default function Home(props: PageProps<"/">) {
   return (
-    <main className="mx-auto w-full max-w-6xl px-6 py-10">
-      <h1 className="text-2xl font-semibold tracking-tight">Skills in demand</h1>
+    <main className="mx-auto w-full max-w-6xl px-4 py-10 sm:px-6">
+      <p className="eyebrow mb-2">Who is hiring?</p>
+      <h1 className="title">Skills in demand</h1>
       <Suspense fallback={<p className="mt-4 text-sm text-muted">Loading board…</p>}>
         <BoardView {...props} />
       </Suspense>
       <section aria-label="Threads" className="mt-14">
-        <h2 className="font-mono text-xs text-faint">Threads</h2>
+        <h2 className="section-bar">Threads</h2>
         <Suspense fallback={<p className="mt-4 text-sm text-muted">Loading threads…</p>}>
           <RecentRuns />
         </Suspense>
@@ -38,10 +39,10 @@ async function BoardView({ searchParams }: PageProps<"/">) {
   const threadId = await getLatestThreadId();
   if (threadId === null) {
     return (
-      <div className="mt-6 rounded-xl border border-dashed border-line p-10 text-center">
+      <div className="mt-6 card-empty p-10">
         <p className="text-sm text-fg">No thread has been analysed yet.</p>
         <p className="mt-1 text-sm text-muted">
-          Open <span className="font-mono">/threads/&lt;HN item ID&gt;</span> for a &ldquo;Who is hiring?&rdquo; thread and analyse it.
+          Open <span className="font-bold">/threads/&lt;HN item ID&gt;</span> for a &ldquo;Who is hiring?&rdquo; thread and analyse it.
         </p>
       </div>
     );
@@ -74,8 +75,8 @@ function rankByMention(demand: SkillDemand[]): SkillDemand[] {
 function BoardMeta({ overview }: { overview: ThreadOverview }) {
   const run = overview.latestRun;
   return (
-    <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-xs text-muted">
-      <Link href={`/threads/${overview.threadId}`} className="text-fg hover:text-accent">
+    <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted tabular-nums">
+      <Link href={`/threads/${overview.threadId}`} className="link font-bold text-fg">
         {overview.title ?? `HN item ${overview.threadId}`}
       </Link>
       <span aria-hidden>·</span>
@@ -84,8 +85,8 @@ function BoardMeta({ overview }: { overview: ThreadOverview }) {
         <>
           <span aria-hidden>·</span>
           {run.status === "running" ? (
-            <span className="flex items-center gap-1.5 text-orange-300">
-              <span className="size-1.5 animate-pulse rounded-full bg-accent motion-reduce:animate-none" />
+            <span className="flex items-center gap-1.5 font-bold text-fg">
+              <span className="size-1.5 animate-pulse rounded-full bg-fg motion-reduce:animate-none" />
               Run in progress
             </span>
           ) : (
@@ -94,7 +95,7 @@ function BoardMeta({ overview }: { overview: ThreadOverview }) {
         </>
       )}
       <span aria-hidden>·</span>
-      <a href={`https://news.ycombinator.com/item?id=${overview.threadId}`} target="_blank" rel="noreferrer" className="hover:text-fg">
+      <a href={`https://news.ycombinator.com/item?id=${overview.threadId}`} target="_blank" rel="noreferrer" className="link">
         View on HN ↗
       </a>
     </p>
@@ -103,18 +104,18 @@ function BoardMeta({ overview }: { overview: ThreadOverview }) {
 
 function Board({ rows, eligiblePostings, selectedSkill }: { rows: SkillDemand[]; eligiblePostings: number; selectedSkill: string | null }) {
   if (rows.length === 0) {
-    return <p className="rounded-xl border border-dashed border-line p-6 text-center text-sm text-muted">No skills found in this thread yet.</p>;
+    return <p className="card-empty p-6 text-sm text-muted">No skills found in this thread yet.</p>;
   }
   const maxMentioned = Math.max(1, ...rows.map((row) => row.mentionedPostings));
   return (
-    <div className="overflow-x-auto rounded-xl border border-line bg-panel">
+    <div className="card self-start overflow-x-auto">
       <table aria-label="Skills by share of postings" className="w-full border-collapse text-sm tabular-nums">
         <thead>
-          <tr className="border-b border-line text-left font-mono text-xs text-faint">
+          <tr className="border-b-2 border-fg bg-fg text-left text-xs tracking-wider text-canvas uppercase">
             <th scope="col" className="w-12 px-4 py-2 font-normal">#</th>
             <th scope="col" className="px-2 py-2 font-normal">Skill</th>
-            <th scope="col" className="w-[38%] px-2 py-2 font-normal">Share of postings</th>
-            <th scope="col" className="px-2 py-2 text-right font-normal">Mentioned</th>
+            <th scope="col" className="w-[38%] px-2 py-2 font-normal max-sm:w-auto">Share of postings</th>
+            <th scope="col" className="px-2 py-2 text-right font-normal max-sm:hidden">Mentioned</th>
             <th scope="col" className="px-4 py-2 text-right font-normal">Asked for</th>
           </tr>
         </thead>
@@ -122,23 +123,23 @@ function Board({ rows, eligiblePostings, selectedSkill }: { rows: SkillDemand[];
           {rows.map((row, index) => {
             const isSelected = row.skillKey === selectedSkill;
             return (
-              <tr key={row.skillKey} className={`border-b border-line/60 last:border-0 ${isSelected ? "bg-accent/10" : "hover:bg-raised"}`}>
-                <td className={`px-4 py-2 font-mono text-xs text-faint ${isSelected ? "shadow-[inset_2px_0_0_var(--color-accent)]" : ""}`}>{index + 1}</td>
+              <tr key={row.skillKey} className={`border-b border-fg last:border-0 ${isSelected ? "bg-raised" : "hover:bg-raised"}`}>
+                <td className={`px-4 py-2 text-xs text-faint ${isSelected ? "shadow-[inset_4px_0_0_var(--color-fg)]" : ""}`}>{index + 1}</td>
                 <td className="px-2 py-2">
-                  <Link href={isSelected ? "/" : `/?skill=${row.skillKey}`} scroll={false} className="font-medium hover:text-accent">
+                  <Link href={isSelected ? "/" : `/?skill=${row.skillKey}`} scroll={false} className="font-bold hover:underline">
                     {SKILL_LABELS[row.skillKey] ?? row.skillKey}
                   </Link>
                 </td>
                 <td className="px-2 py-2">
                   <span className="flex items-center gap-3">
-                    <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-raised">
-                      <span className="block h-full rounded-full bg-accent" style={{ width: `${(row.mentionedPostings / maxMentioned) * 100}%` }} />
+                    <span className="meter flex-1 max-sm:hidden">
+                      <span className="meter-fill" style={{ width: `${(row.mentionedPostings / maxMentioned) * 100}%` }} />
                     </span>
-                    <span className="w-10 text-right font-mono text-xs">{formatPercent(row.mentionedPostings, eligiblePostings)}</span>
+                    <span className="w-10 text-right text-xs">{formatPercent(row.mentionedPostings, eligiblePostings)}</span>
                   </span>
                 </td>
-                <td className="px-2 py-2 text-right font-mono text-xs text-muted">{row.mentionedPostings}</td>
-                <td className="px-4 py-2 text-right font-mono text-xs text-muted">{row.demandPostings}</td>
+                <td className="px-2 py-2 text-right text-xs text-muted max-sm:hidden">{row.mentionedPostings}</td>
+                <td className="px-4 py-2 text-right text-xs text-muted">{row.demandPostings}</td>
               </tr>
             );
           })}
@@ -151,14 +152,14 @@ function Board({ rows, eligiblePostings, selectedSkill }: { rows: SkillDemand[];
 function Inspector({ threadId, row, eligiblePostings }: { threadId: number; row: SkillDemand; eligiblePostings: number }) {
   const label = SKILL_LABELS[row.skillKey] ?? row.skillKey;
   return (
-    <aside aria-label={label} className="self-start rounded-xl border border-line bg-panel/60 p-4 lg:sticky lg:top-6">
+    <aside aria-label={label} className="card self-start p-4 lg:sticky lg:top-6">
       <div className="flex items-start justify-between gap-3">
-        <h2 className="text-xl font-semibold">{label}</h2>
+        <h2 className="text-2xl font-bold uppercase">{label}</h2>
         <Link href="/" scroll={false} aria-label="Close" className="rounded px-2 text-lg leading-none text-muted hover:bg-raised hover:text-fg">
           ×
         </Link>
       </div>
-      <p className="mt-1 font-mono text-xs text-muted">
+      <p className="mt-1 text-xs text-muted">
         {`${row.mentionedPostings} of ${eligiblePostings} postings mention ${label} · ${row.demandPostings} ${row.demandPostings === 1 ? "asks" : "ask"} for it`}
       </p>
       <Suspense fallback={<p className="mt-4 text-sm text-muted">Loading excerpts…</p>}>
@@ -178,7 +179,7 @@ async function RecentRuns() {
   return (
     <>
       {hasRunning && <AutoRefresh />}
-      <ul className="mt-3 divide-y divide-line overflow-hidden rounded-xl border border-line bg-panel">
+      <ul className="card border-t-0 divide-y-2 divide-fg overflow-hidden">
         {runs.map((run) => (
           <li key={run.threadId}>
             <RunRow run={run} />
@@ -192,19 +193,19 @@ async function RecentRuns() {
 function RunRow({ run }: { run: RunSummary }) {
   return (
     <Link href={`/threads/${run.threadId}`} className="block px-4 py-3 hover:bg-raised">
-      <div className="flex items-center justify-between gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <div className="min-w-0">
-          <p className="truncate text-sm font-medium">{run.title ?? `HN item ${run.threadId}`}</p>
-          <p className="mt-0.5 font-mono text-xs text-faint">
+          <p className="truncate text-sm font-bold">{run.title ?? `HN item ${run.threadId}`}</p>
+          <p className="mt-0.5 text-xs text-faint">
             {run.threadId} · started {formatUtc(run.startedAt)}
           </p>
         </div>
         <div className="flex shrink-0 items-center gap-3">
-          <span className="font-mono text-xs text-muted">{describeProgress(run)}</span>
+          <span className="text-xs text-muted">{describeProgress(run)}</span>
           <RunStatusBadge status={run.status} />
         </div>
       </div>
-      {run.status === "failed" && run.error && <p className="mt-2 truncate font-mono text-xs text-red-300">{run.error}</p>}
+      {run.status === "failed" && run.error && <p className="mt-2 truncate text-xs text-danger">{run.error}</p>}
     </Link>
   );
 }
