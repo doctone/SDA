@@ -1,17 +1,6 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
 import Link from "next/link";
 import "./globals.css";
-
-const geistSans = Geist({
-  variable: "--font-geist-sans",
-  subsets: ["latin"],
-});
-
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
-});
 
 export const metadata: Metadata = {
   title: "HN skills demand",
@@ -20,15 +9,14 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className={`${geistSans.variable} ${geistMono.variable}`}>
-      <body className="min-h-screen bg-canvas font-sans text-fg antialiased">
-        <header className="border-b border-line">
-          <div className="mx-auto flex w-full max-w-6xl items-center gap-3 px-6 py-3">
-            <Link href="/" className="flex items-center gap-2 font-mono text-sm font-semibold">
-              <span aria-hidden className="size-3.5 rounded-[3px] bg-accent" />
+    <html lang="en">
+      <body className="min-h-screen font-sans text-fg antialiased">
+        <header className="border-b-2 border-line">
+          <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center gap-x-4 gap-y-1 px-4 py-4 sm:px-6">
+            <Link href="/" className="tag -rotate-2 text-base uppercase tracking-widest shadow-paper">
               sda
             </Link>
-            <span className="font-mono text-xs text-faint">skills in HN &ldquo;Who is hiring?&rdquo; threads</span>
+            <span className="text-sm text-muted">skills in HN &ldquo;Who is hiring?&rdquo; threads</span>
           </div>
         </header>
         {children}

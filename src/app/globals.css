@@ -1,21 +1,108 @@
 @import "tailwindcss";
+@import "@fontsource-variable/shantell-sans";
 
-@theme inline {
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
+/* Cut-paper design system. See docs/design-system.md. */
 
 @theme {
-  --color-canvas: #0b0b0d;
-  --color-panel: #121215;
-  --color-raised: #1b1b20;
-  --color-line: #26262d;
-  --color-fg: #ececef;
-  --color-muted: #9a9aa5;
-  --color-faint: #6b6b75;
-  --color-accent: #ff6600;
+  --font-sans: "Shantell Sans Variable", ui-rounded, system-ui, sans-serif;
+
+  /* Surfaces */
+  --color-canvas: #222c49;
+  --color-panel: #283353;
+  --color-raised: #34416a;
+  --color-line: #4a6682;
+
+  /* Ink */
+  --color-fg: #f5ead3;
+  --color-muted: #c9ccda;
+  --color-faint: #a3abc4;
+
+  /* Brand */
+  --color-accent: #bd3c21;
+  --color-accent-hover: #d0472a;
+  --color-gold: #efbc55;
+  --color-teal: #2f7570;
+
+  /* Status */
+  --color-success: #93d6ae;
+  --color-danger: #ffab99;
+
+  --radius-paper: 4px;
+  --shadow-paper: 3px 4px 0 rgb(8 12 26 / 0.45);
+  --shadow-lift: 5px 7px 0 rgb(8 12 26 / 0.45);
 }
 
-html {
-  color-scheme: dark;
+@layer base {
+  html {
+    color-scheme: dark;
+    background-color: var(--color-canvas);
+    /* Paper grain and a light scatter of flecks. */
+    background-image:
+      radial-gradient(circle at 12% 18%, rgb(245 234 211 / 0.35) 1px, transparent 1.6px),
+      radial-gradient(circle at 71% 63%, rgb(239 188 85 / 0.3) 1px, transparent 1.6px),
+      repeating-linear-gradient(90deg, rgb(255 255 255 / 0.014) 0 1px, transparent 1px 4px);
+    background-size: 240px 220px, 310px 270px, auto;
+  }
+
+  h1,
+  h2 {
+    text-wrap: balance;
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--color-gold);
+    outline-offset: 2px;
+  }
+}
+
+@layer components {
+  /* Type */
+  .title {
+    @apply text-3xl font-extrabold tracking-tight text-fg sm:text-4xl;
+    text-shadow: 3px 3px 0 var(--color-teal);
+  }
+  .eyebrow {
+    @apply text-xs font-bold tracking-[0.2em] text-gold uppercase;
+  }
+  .link {
+    @apply underline decoration-line decoration-2 underline-offset-4 hover:text-gold hover:decoration-gold;
+  }
+
+  /* Surfaces */
+  .card {
+    @apply rounded-paper border-2 border-fg/80 bg-panel shadow-paper;
+  }
+  .card-inset {
+    @apply rounded-paper border border-line bg-panel;
+  }
+  .card-empty {
+    @apply rounded-paper border-2 border-dashed border-line bg-panel/60 text-center;
+  }
+
+  /* Controls */
+  .btn {
+    @apply inline-flex cursor-pointer items-center justify-center rounded-paper border-2 px-4 py-2 text-sm font-bold text-fg shadow-paper transition hover:-translate-y-px hover:shadow-lift active:translate-y-0.5 active:shadow-none disabled:cursor-default disabled:opacity-60 motion-reduce:transition-none;
+  }
+  .btn-primary {
+    @apply border-accent bg-accent hover:bg-accent-hover;
+  }
+  .btn-secondary {
+    @apply border-fg bg-transparent hover:bg-raised;
+  }
+
+  /* A label cut from cream paper with a vermilion spine. */
+  .tag {
+    @apply inline-block rounded-sm border-l-4 border-accent bg-fg px-2 py-0.5 text-xs font-bold text-canvas;
+  }
+  .badge {
+    @apply inline-flex items-center rounded-sm border px-2 py-0.5 text-xs font-bold;
+  }
+
+  /* Data */
+  .meter {
+    @apply h-2.5 overflow-hidden rounded-sm bg-canvas;
+  }
+  .meter-fill {
+    @apply block h-full rounded-sm bg-gold;
+  }
 }

@@ -1,6 +1,6 @@
 # Demand board
 
-The home page shows a dark board for the most recent thread that has eligible postings. Skills are ranked by the share of postings that mention them, with an "Asked for" column beside it. Clicking a skill opens its excerpts in a side panel. The recent-runs list sits below the board, under `Threads`.
+The home page shows a board for the most recent thread that has eligible postings. Skills are ranked by the share of postings that mention them, with an "Asked for" column beside it. Clicking a skill opens its excerpts in a side panel. The recent-runs list sits below the board, under `Threads`.
 
 ## Sub-features
 
