@@ -1,12 +1,15 @@
-const dateTime = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" });
+const monthYear = new Intl.DateTimeFormat("en-GB", { month: "short", year: "numeric", timeZone: "UTC" });
+const day = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeZone: "UTC" });
 
-export function formatUtc(date: Date): string {
-  return `${dateTime.format(date)} UTC`;
+/** "2026-11" becomes "Nov 2026". */
+export function formatMonth(month: string): string {
+  return monthYear.format(new Date(`${month}-01T00:00:00Z`));
 }
 
-export function formatPercent(part: number, whole: number): string {
-  if (whole === 0) {
-    return "0%";
-  }
-  return `${Math.round((part / whole) * 100)}%`;
+export function formatDay(date: Date): string {
+  return day.format(date);
+}
+
+export function formatShare(share: number | null): string {
+  return share === null ? "–" : `${Math.round(share * 100)}%`;
 }

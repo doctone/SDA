@@ -5,7 +5,7 @@ description: "Drive the SDA web app (HN 'Who is hiring?' skills demand, Next.js 
 
 # Verify SDA
 
-SDA has one user surface: a Next.js web app. A user pastes a Hacker News "Who is hiring?" thread ID or link on the home page, a Temporal workflow ingests the thread into Postgres, and the thread page shows skill counts with source excerpts. Everything runs in Docker.
+SDA has one user surface: a Next.js web app. A weekly Temporal schedule collects the latest 12 Hacker News "Who is hiring?" threads into Postgres. The home page shows how each skill's share of posts is changing, and each skill has a page with its chart and source quotes. Visitors cannot start anything. Everything runs in Docker.
 
 This skill runs its own copy of the stack as Compose project `sda-verify`, with the web app on `http://localhost:3100` and Temporal UI on `http://localhost:8333`. Postgres and Temporal publish no host ports. The developer's own stack is Compose project `sda` on `:3000`. Never drive it, restart it, or read its data as proof, because it holds their working state.
 
@@ -21,7 +21,7 @@ V=.claude/skills/verify-sda/scripts/verify-sda.sh
 $V up
 ```
 
-This builds the app image, starts `sda-verify` with fresh volumes, and returns once `GET http://localhost:3100/` serves the page titled `HN skills demand`. That takes 1–3 minutes on a cold start. It refuses to start when `sda-verify` is already running or when something else holds port 3100. A fresh instance has no runs, so the home page shows `No runs yet.`
+This builds the app image, starts `sda-verify` with fresh volumes, and returns once `GET http://localhost:3100/` serves the page titled `HN skills demand`. That takes 1–3 minutes on a cold start. It refuses to start when `sda-verify` is already running or when something else holds port 3100. The worker starts collecting 12 months straight away, so the home page shows `The first months are still being collected.` until the newest thread finishes.
 
 Source is bind-mounted, so the instance runs the working tree, including uncommitted changes. Edits hot-reload in `web` and `worker`. After a dependency change, run `$V down` then `$V up`.
 
@@ -39,25 +39,17 @@ Drive the browser with the T3 preview tools (`mcp__t3-code__preview_open`, `prev
 
 | Handle | Locator |
 |---|---|
-| Thread input | `role=textbox[name='HN thread ID or link']` |
-| Start a run (home, not-analysed page) | `role=button[name='Analyse thread']` |
-| Re-run (thread page) | `role=button[name='Run again']` |
-| Input error | `role=alert` containing `Use a numeric HN item ID` or `Enter an HN thread ID or link.` |
-| Running banner | `role=status`, text `Fetching thread…` or `Processing comments: N of M` |
-| Failed banner | `role=alert`, text `The last run failed` |
-| Recent run row | `role=link` whose name contains the thread title or `HN item <id>` |
-| Skill row | `role=link[name=/<Skill label>/]`, href `/threads/<id>?skill=<key>`, `aria-expanded` true when open |
-| Excerpt highlight | `mark` elements inside the open row |
+| Rising, Falling | `role=region[name='Rising']`, `role=region[name='Falling']` |
+| Skills table | `role=table[name='Skills by share of posts']` |
+| Skill link | `role=link[name='<Skill label>']` inside the table |
+| Monthly figures | the `Monthly figures` disclosure, then `role=table[name='Monthly figures']` |
+| Quotes | `role=region[name='What employers wrote']`, with the skill in `mark` |
 
-Routes: `/` is the home page. `/threads/<id>` is the thread page. `/threads/<id>?skill=<key>` opens one skill's excerpts. Skill keys come from `src/lib/skills.ts`, for example `python`, `react`, `typescript`.
+Routes: `/` is the trends page. `/skills/<key>` is one skill. Skill keys come from `src/lib/skills.ts`, for example `python`, `react`, `typescript`.
 
-Known threads:
+`49922569` is "Ask HN: Who is hiring? (October 2026)". HN is live, so take numbers from `$V db`, not from this file.
 
-- `49922569`, "Ask HN: Who is hiring? (October 2026)", ingests successfully in about 45–100 s. On 2026-10-31 it gave 319 top-level comments, 234 eligible postings, 27 discussion and 58 excluded. HN is live, so take the numbers from `$V db`, not from this file.
-- `1` is a story by `pg` and fails fast and deterministically with `HN item 1 is not a hiring thread: posted by pg, not whoishiring`.
-- `123` and any other never-run ID shows the not-analysed state.
-
-Useful waits: `$V wait-run <thread-id>` blocks until the thread's latest run leaves `running`, then prints `completed` or `failed`. In the browser, `preview_wait_for` with `text: "Last run completed"` waits for the page to finish auto-refreshing.
+`$V wait-run <thread-id>` blocks until that thread's latest run leaves `running`, then prints `completed` or `failed`. Threads are collected one at a time, newest first, so allow for the ones ahead of it. The page does not refresh itself; reload to see newly finished months.
 
 For a page that has its own URL and needs no clicks, `$V screenshot <path> <png>` takes a headless Chrome screenshot of `http://localhost:3100<path>` with streamed content loaded. Use it when no browser tool is available, or for a second view.
 
@@ -77,15 +69,15 @@ $V db <thread-id> "$D"
 
 Save browser evidence into the same folder. Capture the state before the action, the action's immediate result, and the settled end state:
 
-- **Screenshots.** For any state with its own URL (every thread page state, the home page list), use `$V screenshot <path> "$D/<name>.png"`. With T3 you can also call `preview_snapshot` with `save: true` and copy the returned `screenshotPath` into `$D`.
-- **Page text.** For states that exist only after an interaction, such as an inline form error or the same tab updating without a reload, record `preview_evaluate` output as `$D/<name>.json`. Include `location.href`, a timestamp, the relevant text, and `performance.getEntriesByType('navigation').length` when proving that no reload happened.
+- **Screenshots.** For any state with its own URL (both pages), use `$V screenshot <path> "$D/<name>.png"`. With T3 you can also call `preview_snapshot` with `save: true` and copy the returned `screenshotPath` into `$D`.
+- **Page text.** For states that exist only after an interaction, such as the opened monthly figures, record `preview_evaluate` output as `$D/<name>.json`. Include `location.href`, a timestamp, the relevant text.
 
 `preview_snapshot` in a hidden T3 tab often times out after the first interaction ("snapshot timed out after 15000ms"), while clicks, typing and `preview_evaluate` keep working. Don't retry it in a loop. Switch to `$V screenshot` plus page-text JSON. With more than one tab open, pass `tabId` on every preview call.
 
 Proof standards:
 
-- Use the real user path: type into the input and press the button. Don't call `startIngestion`, run `pnpm ingest`, or insert rows to fake a run.
-- Pair each screen with stored state. A count on screen must match `skill_mentions_summary.txt` or `comments_by_eligibility.txt`. A status badge must match `ingestion_runs.txt`.
+- Let the schedule do the collecting. To collect again, trigger `collect-hiring-threads` in the Temporal UI on `:8333`. Don't insert rows to fake a run.
+- Pair each screen with stored state. A count on screen must match `skill_mentions_summary.txt` or `comments_by_eligibility.txt`.
 - Ingestion calls the live HN API on purpose, since nothing in production isolates it. Don't mock it. If doctor's HN check fails, report verification as blocked.
 - Report every mapped entry point you didn't drive as skipped, with the reason. Driving one entry point doesn't verify the others.
 

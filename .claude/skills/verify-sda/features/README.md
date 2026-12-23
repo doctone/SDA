@@ -7,14 +7,14 @@ This directory is the maintained source for verifying SDA's user-facing behavior
 - The isolated stack is up: `$V up`, where `V=.claude/skills/verify-sda/scripts/verify-sda.sh`.
 - `$V doctor` prints `doctor: healthy`.
 - The app is at `http://localhost:3100`. Never use `:3000`, which is the developer's own stack.
-- A fresh instance has no runs. Recipes that need an ingested thread say so in their preconditions.
+- The worker collects 12 months on first start. Recipes say how much must have finished.
 
 ## Driving conventions
 
 - Prefer accessible roles and names, from the table in `SKILL.md`, over CSS or DOM position.
 - Treat thread IDs and copy as literal. The UI uses curly quotes and the ellipsis character `…`.
 - Wait for text or a run status, not a fixed sleep. Use `$V wait-run <thread-id>` for ingestion.
-- Running pages refresh every 2 seconds. Aborted `?_rsc=` requests in the network log are normal.
+- Pages do not refresh themselves. Reload to see new months.
 
 ## Proof and skip reporting
 
@@ -31,8 +31,5 @@ Each feature file starts with an H1 title and one paragraph on the user-visible 
 
 ## Features
 
-- [Demand board](./demand-board.md) covers the home page board for the latest thread, its ranking by mentions, and the excerpt side panel.
-- [Start a run](./start-run.md) covers the home page input, validation, the redirect into a live run, and the recent-runs list.
-- [Thread results](./thread-results.md) covers the comment totals, the counting explainer, the ranked skill table, and the highlighted excerpts with HN links.
-- [Failed run](./failed-run.md) covers the failed banner, the error text, the no-data copy, and the failed row on the home page.
-- [Not analysed](./not-analysed.md) covers a thread with no runs, its start button, and invalid thread IDs.
+- [Trends](./trends.md) covers the home page: rising and falling skills and the ranked table.
+- [Skill page](./skill-page.md) covers one skill's chart, monthly figures and quotes.

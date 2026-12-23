@@ -1,10 +1,11 @@
-# SDA: skills demand from HN hiring threads
+# SDA: skill trends from HN job posts
 
 For hosted services, see [the deployment guide](docs/deployment.md).
 
-Shows which skills employers request in a Hacker News "Who is hiring?" thread,
-with the original excerpt and HN link behind every count. Results describe
-demand within HN hiring posts only, not the wider job market.
+Shows how demand for tech skills is changing, from the monthly Hacker News "Who is
+hiring?" threads. The app collects the threads itself; there is nothing to start.
+Results describe HN hiring posts only, not the wider job market. The reasoning is in
+[ADR 1](docs/adr/0001-passive-trends.md).
 
 ## Run it
 
@@ -12,15 +13,13 @@ Requires Docker. Everything runs in containers.
 
 ```sh
 docker compose up -d --build
-pnpm ingest 49922569
 ```
 
-`pnpm ingest` runs inside the worker container, so host Node is only needed
-for that shortcut and for tests. Without pnpm:
-
-```sh
-docker compose exec worker pnpm exec tsx scripts/start-ingestion.ts 49922569
-```
+On first start the worker creates a weekly Temporal schedule,
+`collect-hiring-threads`, and runs it once to load the latest 12 months. Months
+appear in the app as they finish, newest first. After that it runs on Mondays at
+06:00 UTC, picking up new posts in recent threads and any month that is missing. To
+run it early, trigger the schedule in the Temporal UI.
 
 | Service | URL |
 | --- | --- |

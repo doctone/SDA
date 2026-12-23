@@ -3,6 +3,7 @@ import { chromium, type Browser, type BrowserContext, type Page } from "playwrig
 import postgres from "postgres";
 import { afterAll, afterEach, beforeAll, beforeEach, inject } from "vitest";
 import type { HnItem } from "../../src/lib/hn";
+import { COLLECTION_SCHEDULE_ID } from "../../src/temporal/schedule";
 
 const appUrl = inject("appUrl");
 const hnUrl = inject("hnUrl");
@@ -11,7 +12,7 @@ let browser: Browser;
 let context: BrowserContext | undefined;
 let temporal: Client;
 let connection: Connection;
-const sql = postgres(inject("databaseUrl"), { max: 1, onnotice: () => {} });
+export const sql = postgres(inject("databaseUrl"), { max: 1, onnotice: () => {} });
 
 async function controlHn(path: string, body?: unknown): Promise<void> {
   const response = await fetch(`${hnUrl}${path}`, {
@@ -29,6 +30,23 @@ export const hn = {
   hold: (...ids: number[]) => controlHn("/__hold", { ids }),
   release: () => controlHn("/__release"),
 };
+
+/** Fires the weekly schedule now and waits for the collection it starts. */
+export async function runScheduledCollection(): Promise<"COMPLETED" | "FAILED"> {
+  const schedule = temporal.schedule.getHandle(COLLECTION_SCHEDULE_ID);
+  const known = new Set((await schedule.describe()).info.recentActions.map((action) => action.action.workflow.firstExecutionRunId));
+  await schedule.trigger("ALLOW_ALL");
+  const deadline = Date.now() + 50_000;
+  while (Date.now() < deadline) {
+    const started = (await schedule.describe()).info.recentActions.find((action) => !known.has(action.action.workflow.firstExecutionRunId));
+    if (started) {
+      const { workflowId, firstExecutionRunId } = started.action.workflow;
+      return temporal.workflow.getHandle(workflowId, firstExecutionRunId).result().then(() => "COMPLETED" as const, () => "FAILED" as const);
+    }
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  throw new Error("the schedule did not start a collection");
+}
 
 export async function openPage(path: string): Promise<Page> {
   context = await browser.newContext({ baseURL: appUrl });

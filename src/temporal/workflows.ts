@@ -1,13 +1,29 @@
-import { ActivityFailure, proxyActivities, workflowInfo } from "@temporalio/workflow";
+import { ActivityFailure, ApplicationFailure, executeChild, log, proxyActivities, workflowInfo } from "@temporalio/workflow";
 import type * as activities from "./activities";
-import { COMMENT_BATCH_SIZE, type IngestHiringThreadInput } from "./shared";
+import { COMMENT_BATCH_SIZE, workflowIdForThread, type IngestHiringThreadInput } from "./shared";
 
-const { recordRunStarted, fetchAndStoreThread, ingestCommentBatch, recordRunFinished, recordRunFailed } =
+const { findThreadsToIngest, recordRunStarted, fetchAndStoreThread, ingestCommentBatch, recordRunFinished, recordRunFailed } =
   proxyActivities<typeof activities>({
     startToCloseTimeout: "5 minutes",
     heartbeatTimeout: "1 minute",
     retry: { maximumAttempts: 8 },
   });
+
+/** Started by the weekly schedule. Threads run one at a time to go easy on the HN API. */
+export async function collectHiringThreads(): Promise<void> {
+  const failed: number[] = [];
+  for (const threadId of await findThreadsToIngest()) {
+    try {
+      await executeChild(ingestHiringThread, { workflowId: workflowIdForThread(threadId), args: [{ threadId }] });
+    } catch (error) {
+      log.error("thread ingestion failed", { threadId, error });
+      failed.push(threadId);
+    }
+  }
+  if (failed.length > 0) {
+    throw ApplicationFailure.nonRetryable(`Could not ingest threads: ${failed.join(", ")}`);
+  }
+}
 
 export async function ingestHiringThread({ threadId }: IngestHiringThreadInput): Promise<void> {
   const { workflowId, runId } = workflowInfo();

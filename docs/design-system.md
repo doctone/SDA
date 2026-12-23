@@ -11,7 +11,7 @@ Tokens and primitives live in `src/app/globals.css`.
 | `fg` | Ink: text, rules, bars, filled buttons |
 | `muted`, `faint` | Secondary text |
 | `raised`, `line` | Hover and selected fill, quiet borders |
-| `success`, `danger` | Run status, the only colour in the system |
+| `success`, `danger` | Rising and falling, the only colour in the system |
 
 Use tokens, not Tailwind's stock palette.
 

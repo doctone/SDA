@@ -20,6 +20,17 @@ export const hnItemSchema = z.object({
 
 export type HnItem = z.infer<typeof hnItemSchema>;
 
+const hnUserSchema = z.object({ submitted: z.array(z.number().int()).default([]) });
+
+/** Item IDs posted by the hiring account, newest first. */
+export async function fetchHiringAccountItemIds(): Promise<number[]> {
+  const response = await fetch(`${readEnv().HN_API_URL}/user/${HIRING_ACCOUNT}.json`);
+  if (!response.ok) {
+    throw new Error(`HN API returned ${response.status} for user ${HIRING_ACCOUNT}`);
+  }
+  return hnUserSchema.parse(await response.json()).submitted;
+}
+
 export async function fetchHnItem(id: number): Promise<HnItem | null> {
   const response = await fetch(`${readEnv().HN_API_URL}/item/${id}.json`);
   if (!response.ok) {
