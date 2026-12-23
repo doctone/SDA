@@ -3,11 +3,11 @@ import type { MentionClass } from "@/lib/extraction";
 import { getSkillExcerpts } from "@/lib/thread-data";
 
 const CLASS_LABELS: Record<MentionClass, { label: string; className: string }> = {
-  requested: { label: "Required", className: "border-accent bg-accent text-fg" },
-  preferred: { label: "Preferred", className: "border-gold text-gold" },
-  stack: { label: "Stack", className: "border-line bg-raised text-muted" },
-  header: { label: "Header", className: "border-line bg-raised text-muted" },
-  unclassified: { label: "Other", className: "border-line bg-raised text-faint" },
+  requested: { label: "Required", className: "border-fg bg-fg text-canvas" },
+  preferred: { label: "Preferred", className: "border-fg font-bold" },
+  stack: { label: "Stack", className: "border-line text-muted" },
+  header: { label: "Header", className: "border-line text-muted" },
+  unclassified: { label: "Other", className: "border-line text-faint" },
 };
 
 export async function SkillExcerpts({ threadId, skillKey, className }: { threadId: number; skillKey: string; className?: string }) {

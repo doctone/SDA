@@ -25,7 +25,7 @@ export default function Home(props: PageProps<"/">) {
         <BoardView {...props} />
       </Suspense>
       <section aria-label="Threads" className="mt-14">
-        <h2 className="eyebrow">Threads</h2>
+        <h2 className="section-bar">Threads</h2>
         <Suspense fallback={<p className="mt-4 text-sm text-muted">Loading threads…</p>}>
           <RecentRuns />
         </Suspense>
@@ -85,8 +85,8 @@ function BoardMeta({ overview }: { overview: ThreadOverview }) {
         <>
           <span aria-hidden>·</span>
           {run.status === "running" ? (
-            <span className="flex items-center gap-1.5 text-gold">
-              <span className="size-1.5 animate-pulse rounded-full bg-gold motion-reduce:animate-none" />
+            <span className="flex items-center gap-1.5 font-bold text-fg">
+              <span className="size-1.5 animate-pulse rounded-full bg-fg motion-reduce:animate-none" />
               Run in progress
             </span>
           ) : (
@@ -111,11 +111,11 @@ function Board({ rows, eligiblePostings, selectedSkill }: { rows: SkillDemand[];
     <div className="card self-start overflow-x-auto">
       <table aria-label="Skills by share of postings" className="w-full border-collapse text-sm tabular-nums">
         <thead>
-          <tr className="border-b-2 border-line bg-raised text-left text-xs text-muted">
+          <tr className="border-b-2 border-fg bg-fg text-left text-xs tracking-wider text-canvas uppercase">
             <th scope="col" className="w-12 px-4 py-2 font-normal">#</th>
             <th scope="col" className="px-2 py-2 font-normal">Skill</th>
             <th scope="col" className="w-[38%] px-2 py-2 font-normal max-sm:w-auto">Share of postings</th>
-            <th scope="col" className="px-2 py-2 text-right font-normal">Mentioned</th>
+            <th scope="col" className="px-2 py-2 text-right font-normal max-sm:hidden">Mentioned</th>
             <th scope="col" className="px-4 py-2 text-right font-normal">Asked for</th>
           </tr>
         </thead>
@@ -123,10 +123,10 @@ function Board({ rows, eligiblePostings, selectedSkill }: { rows: SkillDemand[];
           {rows.map((row, index) => {
             const isSelected = row.skillKey === selectedSkill;
             return (
-              <tr key={row.skillKey} className={`border-b border-line/60 last:border-0 ${isSelected ? "bg-gold/15" : "hover:bg-raised"}`}>
-                <td className={`px-4 py-2 text-xs text-faint ${isSelected ? "shadow-[inset_4px_0_0_var(--color-gold)]" : ""}`}>{index + 1}</td>
+              <tr key={row.skillKey} className={`border-b border-fg last:border-0 ${isSelected ? "bg-raised" : "hover:bg-raised"}`}>
+                <td className={`px-4 py-2 text-xs text-faint ${isSelected ? "shadow-[inset_4px_0_0_var(--color-fg)]" : ""}`}>{index + 1}</td>
                 <td className="px-2 py-2">
-                  <Link href={isSelected ? "/" : `/?skill=${row.skillKey}`} scroll={false} className="font-bold hover:text-gold">
+                  <Link href={isSelected ? "/" : `/?skill=${row.skillKey}`} scroll={false} className="font-bold hover:underline">
                     {SKILL_LABELS[row.skillKey] ?? row.skillKey}
                   </Link>
                 </td>
@@ -138,7 +138,7 @@ function Board({ rows, eligiblePostings, selectedSkill }: { rows: SkillDemand[];
                     <span className="w-10 text-right text-xs">{formatPercent(row.mentionedPostings, eligiblePostings)}</span>
                   </span>
                 </td>
-                <td className="px-2 py-2 text-right text-xs text-muted">{row.mentionedPostings}</td>
+                <td className="px-2 py-2 text-right text-xs text-muted max-sm:hidden">{row.mentionedPostings}</td>
                 <td className="px-4 py-2 text-right text-xs text-muted">{row.demandPostings}</td>
               </tr>
             );
@@ -154,7 +154,7 @@ function Inspector({ threadId, row, eligiblePostings }: { threadId: number; row:
   return (
     <aside aria-label={label} className="card self-start p-4 lg:sticky lg:top-6">
       <div className="flex items-start justify-between gap-3">
-        <h2 className="text-xl font-extrabold">{label}</h2>
+        <h2 className="text-2xl font-bold uppercase">{label}</h2>
         <Link href="/" scroll={false} aria-label="Close" className="rounded px-2 text-lg leading-none text-muted hover:bg-raised hover:text-fg">
           ×
         </Link>
@@ -179,7 +179,7 @@ async function RecentRuns() {
   return (
     <>
       {hasRunning && <AutoRefresh />}
-      <ul className="card mt-3 divide-y divide-line overflow-hidden">
+      <ul className="card border-t-0 divide-y-2 divide-fg overflow-hidden">
         {runs.map((run) => (
           <li key={run.threadId}>
             <RunRow run={run} />

@@ -1,34 +1,31 @@
-# Design system: cut paper
+# Design system: editorial mono
 
-Navy paper, cream ink, hand-lettered type and pieces that look cut out and laid
-on top. Tokens and primitives live in `src/app/globals.css`.
+Off-white page, black ink, heavy rules, square corners and no shadows.
+Tokens and primitives live in `src/app/globals.css`.
 
 ## Colour tokens
 
 | Token | Use |
 | --- | --- |
 | `canvas` | Page background |
-| `panel`, `raised` | Surfaces; `raised` for table heads and hover |
-| `line` | Dividers and quiet borders |
-| `fg`, `muted`, `faint` | Text, strongest first |
-| `accent` | Primary action and "Required" only, always with `fg` text |
-| `gold` | Data bars, highlights, eyebrows, focus ring |
-| `teal` | Offset shadow under page titles |
-| `success`, `danger` | Run status |
+| `fg` | Ink: text, rules, bars, filled buttons |
+| `muted`, `faint` | Secondary text |
+| `raised`, `line` | Hover and selected fill, quiet borders |
+| `success`, `danger` | Run status, the only colour in the system |
 
 Use tokens, not Tailwind's stock palette.
 
 ## Type
 
-Shantell Sans (self-hosted through `@fontsource-variable/shantell-sans`) for
-everything. Add `tabular-nums` to columns of figures.
+`font-display` is Space Grotesk (headings, wordmark). `font-sans` is Space Mono
+(everything else). Both are self-hosted through Fontsource.
 
 ## Primitives
 
 | Class | Use |
 | --- | --- |
-| `title`, `eyebrow`, `link` | Page heading, small caps label, text link |
-| `card`, `card-inset`, `card-empty` | Main surface, nested surface, empty state |
+| `title`, `eyebrow`, `section-bar`, `wordmark`, `link` | Headings and links |
+| `card`, `card-inset`, `card-empty` | Ruled box, nested box, empty state |
 | `btn` with `btn-primary` or `btn-secondary` | Buttons |
-| `tag`, `badge` | Cream paper label, status or class label |
+| `badge` | Square status or class label |
 | `meter`, `meter-fill` | Horizontal data bar |

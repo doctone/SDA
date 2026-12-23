@@ -107,7 +107,7 @@ function RunBanner({ run, hasEarlierData }: { run: RunSummary; hasEarlierData: b
     const total = run.totalComments;
     const width = total ? `${Math.round((run.processedComments / total) * 100)}%` : "0%";
     return (
-      <div role="status" className="mt-6 card border-gold p-4">
+      <div role="status" className="mt-6 card p-4">
         <div className="flex items-center justify-between text-sm">
           <span className="font-medium text-fg">
             {total === null ? "Fetching thread…" : `Processing comments: ${run.processedComments} of ${total}`}
@@ -150,11 +150,11 @@ function CommentCounts({ overview }: { overview: ThreadOverview }) {
     { label: "Deleted, dead or empty", value: overview.excluded, isPrimary: false },
   ];
   return (
-    <dl className="card mt-6 grid grid-cols-2 gap-px overflow-hidden !bg-line sm:grid-cols-4">
+    <dl className="card mt-6 grid grid-cols-2 gap-px overflow-hidden bg-fg sm:grid-cols-4">
       {items.map((item) => (
-        <div key={item.label} className="bg-panel p-4">
+        <div key={item.label} className="bg-canvas p-4">
           <dt className="text-xs text-muted">{item.label}</dt>
-          <dd className={`mt-1 text-2xl tabular-nums ${item.isPrimary ? "font-extrabold text-gold" : "text-fg"}`}>
+          <dd className={`mt-1 text-2xl tabular-nums ${item.isPrimary ? "font-bold" : "text-fg"}`}>
             {item.value}
           </dd>
         </div>
@@ -166,8 +166,8 @@ function CommentCounts({ overview }: { overview: ThreadOverview }) {
 function ClassExplainer() {
   return (
     <section className="mt-8 text-sm text-muted">
-      <h2 className="eyebrow">How skills are counted</h2>
-      <p className="mt-1">
+      <h2 className="section-bar">How skills are counted</h2>
+      <p className="mt-4">
         Each eligible posting is split into sentences. A skill counts as <strong>asked for</strong> when a sentence
         naming it reads as a requirement (&ldquo;experience with&rdquo;, &ldquo;you have&rdquo;, &ldquo;must&rdquo;)
         or a preference (&ldquo;nice to have&rdquo;, &ldquo;bonus&rdquo;). Skills that only appear in a description of
@@ -204,18 +204,18 @@ function SkillTable({
   const maxDemand = Math.max(1, ...demand.map((row) => row.demandPostings));
   return (
     <section className="card mt-6 overflow-hidden">
-      <div className="grid grid-cols-[minmax(0,8rem)_1fr_5rem] sm:grid-cols-[minmax(0,10rem)_1fr_4.5rem_4.5rem_5rem] gap-4 border-b-2 border-line bg-raised px-4 py-2 text-xs font-bold text-muted">
+      <div className="grid grid-cols-[minmax(0,8rem)_1fr_5rem] sm:grid-cols-[minmax(0,10rem)_1fr_4.5rem_4.5rem_5rem] gap-4 bg-fg px-4 py-2 text-xs font-bold text-canvas uppercase">
         <span>Skill</span>
         <span>Asked for in postings</span>
         <span className="text-right max-sm:hidden">Required</span>
         <span className="text-right max-sm:hidden">Preferred</span>
         <span className="text-right">Mentioned</span>
       </div>
-      <ul className="divide-y divide-line/60">
+      <ul className="divide-y divide-fg">
         {demand.map((row) => {
           const isSelected = row.skillKey === selectedSkill;
           return (
-            <li key={row.skillKey} className={isSelected ? "bg-gold/15" : undefined}>
+            <li key={row.skillKey} className={isSelected ? "bg-raised" : undefined}>
               <Link
                 href={isSelected ? `/threads/${threadId}` : `/threads/${threadId}?skill=${row.skillKey}`}
                 scroll={false}

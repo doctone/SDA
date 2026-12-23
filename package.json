@@ -15,7 +15,8 @@
     "ingest": "docker compose exec worker pnpm exec tsx scripts/start-ingestion.ts"
   },
   "dependencies": {
-    "@fontsource-variable/shantell-sans": "^5.3.1",
+    "@fontsource-variable/space-grotesk": "^5.3.1",
+    "@fontsource/space-mono": "^5.3.1",
     "@temporalio/activity": "^1.25.0",
     "@temporalio/client": "^1.25.0",
     "@temporalio/worker": "^1.25.0",
