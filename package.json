@@ -11,8 +11,7 @@
     "start": "next start",
     "lint": "eslint",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit",
-    "ingest": "docker compose exec worker pnpm exec tsx scripts/start-ingestion.ts"
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@fontsource-variable/space-grotesk": "^5.3.1",

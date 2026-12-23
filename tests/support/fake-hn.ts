@@ -54,6 +54,14 @@ export async function startFakeHn(): Promise<FakeHn> {
       return send(response, 204, null);
     }
 
+    if (request.method === "GET" && path === "/user/whoishiring.json") {
+      const submitted = [...items.values()]
+        .filter((item) => item.by === "whoishiring" && item.type === "story")
+        .sort((a, b) => (b.time ?? 0) - (a.time ?? 0))
+        .map((item) => item.id);
+      return send(response, 200, { id: "whoishiring", submitted });
+    }
+
     const match = /^\/item\/(\d+)\.json$/.exec(path);
     if (request.method === "GET" && match) {
       const id = Number(match[1]);

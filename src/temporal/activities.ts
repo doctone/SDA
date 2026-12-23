@@ -2,8 +2,44 @@ import { createHash } from "node:crypto";
 import { ApplicationFailure, heartbeat } from "@temporalio/activity";
 import { getSql } from "../lib/db";
 import { EXTRACTION_VERSION, decideEligibility, extractSkillMentions } from "../lib/extraction";
-import { checkHiringThread, fetchHnItem, hnHtmlToPlainText, type HnItem } from "../lib/hn";
-import type { CommentBatchInput, CommentBatchResult, RunKey, ThreadSummary } from "./shared";
+import { checkHiringThread, fetchHiringAccountItemIds, fetchHnItem, hnHtmlToPlainText, type HnItem } from "../lib/hn";
+import {
+  THREAD_SETTLED_AFTER_DAYS,
+  THREADS_TO_COLLECT,
+  type CommentBatchInput,
+  type CommentBatchResult,
+  type RunKey,
+  type ThreadSummary,
+} from "./shared";
+
+/** The newest monthly threads that are missing or may still be gaining posts, newest first. */
+export async function findThreadsToIngest(): Promise<number[]> {
+  const threadIds: number[] = [];
+  for (const id of await fetchHiringAccountItemIds()) {
+    const item = await fetchHnItem(id);
+    heartbeat();
+    if (item !== null && checkHiringThread(item).isHiringThread) {
+      threadIds.push(id);
+    }
+    if (threadIds.length === THREADS_TO_COLLECT) {
+      break;
+    }
+  }
+  const sql = getSql();
+  const settled = await sql<{ id: number }[]>`
+    select t.id::integer as id
+    from hiring_threads t
+    where t.id = any(${threadIds})
+      and exists (
+        select 1 from ingestion_runs r
+        where r.thread_id = t.id
+          and r.status = 'completed'
+          and r.started_at >= t.posted_at + make_interval(days => ${THREAD_SETTLED_AFTER_DAYS})
+      )
+  `;
+  const settledIds = new Set(settled.map((row) => row.id));
+  return threadIds.filter((id) => !settledIds.has(id));
+}
 
 export async function recordRunStarted({ workflowId, runId, threadId }: RunKey & { threadId: number }): Promise<void> {
   const sql = getSql();

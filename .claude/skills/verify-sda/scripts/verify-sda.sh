@@ -154,7 +154,7 @@ cmd_wait_run() {
 }
 
 cmd_screenshot() {
-  local path="${1:?url path required, e.g. /threads/1}" out="${2:?output png required}"
+  local path="${1:?url path required, e.g. /skills/python}" out="${2:?output png required}"
   [[ -x "$CHROME" ]] || { echo "Google Chrome not found at $CHROME" >&2; exit 1; }
   mkdir -p "$(dirname "$out")"
   local profile

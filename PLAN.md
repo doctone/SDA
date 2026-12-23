@@ -1,5 +1,8 @@
 # Walking skeleton plan
 
+Historical. The app now shows trends across months and collects threads on a
+schedule: see [ADR 1](docs/adr/0001-passive-trends.md).
+
 Question answered: which skills do employers request in a given Hacker News
 "Who is hiring?" thread. Scope is one thread at a time, demand within HN hiring
 posts only.

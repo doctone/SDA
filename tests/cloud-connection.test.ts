@@ -1,7 +1,6 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { readEnv } from "../src/lib/env";
 import { temporalConnectionOptions } from "../src/temporal/connection";
-import { startIngestion } from "../src/temporal/client";
 
 afterEach(() => vi.unstubAllEnvs());
 
@@ -23,10 +22,4 @@ test("local connections omit Cloud authentication and empty keys are rejected", 
   expect(temporalConnectionOptions(readEnv())).toEqual({ address: "localhost:7233" });
   vi.stubEnv("TEMPORAL_API_KEY", "");
   expect(() => readEnv()).toThrow();
-});
-
-test("preview ingestion is rejected before any connection or workflow is created", async () => {
-  vi.stubEnv("VERCEL_ENV", "preview");
-  vi.stubEnv("DATABASE_URL", undefined);
-  await expect(startIngestion(123)).rejects.toThrow("Ingestion is disabled in preview deployments.");
 });

@@ -5,7 +5,7 @@ worker polls Temporal Cloud. The local Docker stack remains independent.
 
 ## Connection settings
 
-Set these on both Vercel Production and the Render worker:
+Vercel needs only `DATABASE_URL`. Set all of these on the Render worker:
 
 - `DATABASE_URL`: Neon pooled connection URL, preserving its SSL parameters.
 - `TEMPORAL_ADDRESS`: `quickstart-doctone-sda.rozg0.tmprl.cloud:7233`
@@ -45,8 +45,8 @@ Use the repository root, the Next.js preset, and Node.js 24.x. Install with
 Redeploy after changing environment variables. Schema migration happens on
 Render, not during the Vercel build.
 
-Only Production gets Temporal credentials. Preview deployments reject ingestion
-and can read their Neon preview branch. The Neon native integration creates
+The web app only reads the database and never connects to Temporal. Any `TEMPORAL_*`
+variables still set in Vercel can be removed. Previews read their Neon preview branch. The Neon native integration creates
 preview branches from the default branch, including its existing schema.
 
 ## Verify
@@ -59,12 +59,10 @@ app in Chromium. Build the Linux image with:
 docker build -f Dockerfile.worker -t sda-worker .
 ```
 
-After deploying, submit a valid HN hiring thread in the production app and
-confirm the workflow completes and results appear. Rerun it to check updates.
+After the first deploy, confirm that Temporal Cloud lists the schedule
+`collect-hiring-threads` and that its first run completes. The worker creates the
+schedule on startup, which needs the Write access described above.
 Do not consider Cloud networking or credentials verified until this succeeds.
-
-The current production UI allows any visitor to start ingestion. Use Vercel
-deployment protection if this should be a private rollout.
 
 ## Production CI/CD
 
@@ -94,7 +92,7 @@ one release. Every release includes all earlier commits on main.
    GitHub branch rule if your repository plan supports it.
 6. Merge and inspect the first `Deploy production` job. `vercel.json` disables
    independent Git deployments of main; the CLI owns production deployments.
-   Confirm Render and Vercel show the merged commit and run a real ingestion.
+   Confirm Render and Vercel show the merged commit.
 
 Until these steps and the first release succeed, CI/CD is prepared but not
 verified in production.

@@ -4,7 +4,7 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: "HN skills demand",
-  description: "Which skills employers ask for in Hacker News \"Who is hiring?\" threads",
+  description: "How demand for tech skills is changing, from Hacker News \"Who is hiring?\" posts",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
@@ -16,7 +16,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
             <Link href="/" className="wordmark">
               sda
             </Link>
-            <span className="text-sm text-muted">skills in HN &ldquo;Who is hiring?&rdquo; threads</span>
+            <span className="text-sm text-muted">skill trends from HN job posts</span>
           </div>
         </header>
         {children}

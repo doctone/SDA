@@ -51,3 +51,15 @@ export function novemberThread(): HnItem[] {
   const kids = [...comments.map((item) => item.id), missingCommentId];
   return [hiringThread(NOVEMBER_THREAD_ID, comments, { kids }), ...comments];
 }
+
+/** A month's hiring thread, with one eligible post per text. Months count from 1. */
+export function monthlyThread(year: number, month: number, texts: string[]): HnItem[] {
+  const id = year * 100_000 + month * 1000;
+  const time = Date.UTC(year, month - 1, 1, 15, 0) / 1000;
+  const posts = texts.map((text, index) => ({
+    ...comment(id + index + 1, id, `employer${index + 1}`, `Employer ${index + 1} | Engineer | Remote<p>${text}`),
+    time: time + 60 * (index + 1),
+  }));
+  const name = new Date(time * 1000).toLocaleString("en-US", { month: "long", year: "numeric", timeZone: "UTC" });
+  return [hiringThread(id, posts, { time, title: `Ask HN: Who is hiring? (${name})` }), ...posts];
+}

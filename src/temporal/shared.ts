@@ -25,6 +25,12 @@ export type CommentBatchResult = {
 
 export const COMMENT_BATCH_SIZE = 25;
 
+/** Hiring threads are monthly, so this is also the number of months collected. */
+export const THREADS_TO_COLLECT = 12;
+
+/** Posts keep arriving for weeks. A run started this long after the thread opened is final. */
+export const THREAD_SETTLED_AFTER_DAYS = 35;
+
 export function workflowIdForThread(threadId: number): string {
   return `ingest-thread-${threadId}`;
 }
