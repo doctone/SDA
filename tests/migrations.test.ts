@@ -59,4 +59,22 @@ test("serializes concurrent migration runners", async () => {
   }
 });
 
+test("copies the post text already held into versions", async () => {
+  await sql.unsafe(readFileSync(path.join(process.cwd(), "db", "schema.sql"), "utf8"));
+  await sql`insert into hiring_threads (id, title, posted_by, posted_at, reported_comment_count) values (1, 'Thread', 'whoishiring', now(), 3)`;
+  await sql`
+    insert into comments (id, thread_id, text_html, content_hash, eligibility, eligibility_reason, first_fetched_at, text_changed_at) values
+      (2, 1, 'Edited', 'hash-2', 'posting', 'test', '2026-10-01T00:00:00Z', '2026-11-01T00:00:00Z'),
+      (3, 1, 'Never edited', 'hash-3', 'posting', 'test', '2026-10-01T00:00:00Z', null),
+      (4, 1, null, null, 'excluded', 'test', '2026-10-01T00:00:00Z', null)
+  `;
+
+  await applyMigrations(sql);
+
+  expect(await sql`select comment_id::integer as id, text_html as text, first_seen_at as "firstSeenAt" from comment_versions order by comment_id`).toEqual([
+    { id: 2, text: "Edited", firstSeenAt: new Date("2026-11-01T00:00:00Z") },
+    { id: 3, text: "Never edited", firstSeenAt: new Date("2026-10-01T00:00:00Z") },
+  ]);
+});
+
 afterAll(() => sql.end());

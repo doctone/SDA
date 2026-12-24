@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { comment, hiringThread, monthlyThread, NOVEMBER_THREAD_ID, novemberThread } from "./support/hn-fixtures";
-import { hn, runScheduledCollection, sql } from "./support/harness";
+import { hn, openPage, runScheduledCollection, sql } from "./support/harness";
 
 const monthsBack = (count: number) => {
   const now = new Date();
@@ -10,6 +10,10 @@ const monthsBack = (count: number) => {
 
 const runsByThread = () => sql<{ id: number; runs: number }[]>`
   select thread_id::integer as id, count(*)::integer as runs from ingestion_runs where status = 'completed' group by thread_id order by thread_id desc
+`;
+
+const versionsOf = (commentId: number) => sql<{ text: string; firstSeenAt: Date }[]>`
+  select text_html as text, first_seen_at as "firstSeenAt" from comment_versions where comment_id = ${commentId} order by first_seen_at, id
 `;
 
 it("collects the newest 12 hiring threads and nothing else from the hiring account", async () => {
@@ -68,4 +72,56 @@ it("does nothing when there are no hiring threads", async () => {
   expect(await runScheduledCollection()).toBe("COMPLETED");
 
   expect(await runsByThread()).toEqual([]);
+});
+
+it("keeps both versions of a post that was edited between collections", async () => {
+  const [year, month] = monthsBack(0);
+  const [thread, post] = monthlyThread(year, month, ["Our stack: Python."]);
+  const edited = { ...post, text: "Employer 1 | Engineer | Remote<p>Our stack: Rust." };
+  await hn.publish(thread, post);
+  await runScheduledCollection();
+  await hn.publish(edited);
+
+  await runScheduledCollection();
+
+  const versions = await versionsOf(post.id);
+  expect(versions.map((version) => version.text)).toEqual([post.text, edited.text]);
+  expect(versions[1].firstSeenAt.getTime()).toBeGreaterThan(versions[0].firstSeenAt.getTime());
+});
+
+it("stores one version of a post that has not changed", async () => {
+  const [year, month] = monthsBack(0);
+  const [thread, post] = monthlyThread(year, month, ["Our stack: Python."]);
+  await hn.publish(thread, post);
+  await runScheduledCollection();
+  const firstCollection = await versionsOf(post.id);
+
+  await runScheduledCollection();
+
+  expect(await runsByThread()).toEqual([{ id: thread.id, runs: 2 }]);
+  expect(firstCollection.map((version) => version.text)).toEqual([post.text]);
+  expect(await versionsOf(post.id)).toEqual(firstCollection);
+});
+
+it("keeps the text of a deleted post without counting or quoting it", async () => {
+  const [year, month] = monthsBack(0);
+  const [thread, deleted, kept] = monthlyThread(year, month, ["Our stack: Python and Kafka.", "Our stack: Python."]);
+  await hn.publish(thread, deleted, kept);
+  await runScheduledCollection();
+  const before = await openPage("/skills/python");
+  await before.getByText("2 of 2 posts mention it.").waitFor();
+  await before.getByText("Our stack: Python and Kafka.").waitFor();
+  await before.context().close();
+  await hn.publish({ id: deleted.id, type: "comment", parent: thread.id, time: deleted.time, deleted: true });
+
+  await runScheduledCollection();
+
+  expect((await versionsOf(deleted.id)).map((version) => version.text)).toEqual([deleted.text]);
+  const page = await openPage("/skills/python");
+  await page.getByText("1 of 1 posts mention it.").waitFor();
+  const quotes = page.getByRole("region", { name: "What employers wrote" }).getByRole("listitem");
+  expect(await quotes.count()).toBe(1);
+  expect(await quotes.first().innerText()).toContain("Our stack: Python.");
+  await page.goto("/skills/kafka");
+  await page.getByText("No posts mention Kafka in the months collected so far.").waitFor();
 });
