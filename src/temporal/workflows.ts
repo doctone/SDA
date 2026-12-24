@@ -1,13 +1,21 @@
 import { ActivityFailure, ApplicationFailure, executeChild, log, proxyActivities, workflowInfo } from "@temporalio/workflow";
 import type * as activities from "./activities";
-import { COMMENT_BATCH_SIZE, workflowIdForThread, type IngestHiringThreadInput } from "./shared";
+import { COMMENT_BATCH_SIZE, workflowIdForThread, type IngestHiringThreadInput, type ReadStoredPostsInput } from "./shared";
 
-const { findThreadsToIngest, recordRunStarted, fetchAndStoreThread, ingestCommentBatch, recordRunFinished, recordRunFailed } =
-  proxyActivities<typeof activities>({
-    startToCloseTimeout: "5 minutes",
-    heartbeatTimeout: "1 minute",
-    retry: { maximumAttempts: 8 },
-  });
+const {
+  findThreadsToIngest,
+  recordRunStarted,
+  fetchAndStoreThread,
+  ingestCommentBatch,
+  recordRunFinished,
+  recordRunFailed,
+  readStoredPostBatch,
+  finishExtractionVersion,
+} = proxyActivities<typeof activities>({
+  startToCloseTimeout: "5 minutes",
+  heartbeatTimeout: "1 minute",
+  retry: { maximumAttempts: 8 },
+});
 
 /** Started by the weekly schedule. Threads run one at a time to go easy on the HN API. */
 export async function collectHiringThreads(): Promise<void> {
@@ -42,6 +50,14 @@ export async function ingestHiringThread({ threadId }: IngestHiringThreadInput):
     await recordRunFailed({ ...runKey, error: describeFailure(error) });
     throw error;
   }
+}
+
+export async function readStoredPosts({ version }: ReadStoredPostsInput): Promise<void> {
+  let processed: number;
+  do {
+    ({ processed } = await readStoredPostBatch({ version }));
+  } while (processed > 0);
+  await finishExtractionVersion({ version });
 }
 
 function describeFailure(error: unknown): string {

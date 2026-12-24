@@ -1,9 +1,14 @@
+import type { ChildProcess } from "node:child_process";
 import { Client, Connection } from "@temporalio/client";
 import { chromium, type Browser, type BrowserContext, type Page } from "playwright";
 import postgres from "postgres";
 import { afterAll, afterEach, beforeAll, beforeEach, inject } from "vitest";
+import { z } from "zod";
+import { EXTRACTION_VERSION } from "../../src/lib/extraction";
 import type { HnItem } from "../../src/lib/hn";
 import { COLLECTION_SCHEDULE_ID } from "../../src/temporal/schedule";
+import { workflowIdForReading } from "../../src/temporal/shared";
+import { startWorker, stop } from "./processes";
 
 const appUrl = inject("appUrl");
 const hnUrl = inject("hnUrl");
@@ -12,6 +17,7 @@ let browser: Browser;
 let context: BrowserContext | undefined;
 let temporal: Client;
 let connection: Connection;
+let extraWorker: ChildProcess | undefined;
 export const sql = postgres(inject("databaseUrl"), { max: 1, onnotice: () => {} });
 
 async function controlHn(path: string, body?: unknown): Promise<void> {
@@ -29,6 +35,7 @@ export const hn = {
   publish: (...items: HnItem[]) => controlHn("/__items", items),
   hold: (...ids: number[]) => controlHn("/__hold", { ids }),
   release: () => controlHn("/__release"),
+  requests: async () => z.array(z.string()).parse(await (await fetch(`${hnUrl}/__requests`)).json()),
 };
 
 /** Fires the weekly schedule now and waits for the collection it starts. */
@@ -46,6 +53,34 @@ export async function runScheduledCollection(): Promise<"COMPLETED" | "FAILED"> 
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
   throw new Error("the schedule did not start a collection");
+}
+
+export async function readStoredPosts(): Promise<void> {
+  await temporal.workflow.execute("readStoredPosts", {
+    workflowId: workflowIdForReading(EXTRACTION_VERSION),
+    taskQueue: inject("workerEnv").TEMPORAL_TASK_QUEUE,
+    args: [{ version: EXTRACTION_VERSION }],
+  });
+}
+
+export async function startNewWorker(): Promise<void> {
+  extraWorker = await startWorker({ ...process.env, TEMPORAL_API_KEY: undefined, ...inject("workerEnv"), NODE_ENV: "production" });
+}
+
+export async function readingFinished(): Promise<void> {
+  await temporal.workflow.getHandle(workflowIdForReading(EXTRACTION_VERSION)).result();
+}
+
+export async function holdPost(commentId: number): Promise<() => Promise<void>> {
+  const holder = postgres(inject("databaseUrl"), { max: 1, onnotice: () => {} });
+  const held = await holder.reserve();
+  await held`begin`;
+  await held`select id from comments where id = ${commentId} for update`;
+  return async () => {
+    await held`rollback`;
+    held.release();
+    await holder.end();
+  };
 }
 
 export async function openPage(path: string): Promise<Page> {
@@ -70,12 +105,15 @@ beforeAll(async () => {
 beforeEach(async () => {
   await controlHn("/__reset");
   await terminateRunningWorkflows();
-  await sql`truncate skill_mentions, comment_versions, comments, ingestion_runs, hiring_threads restart identity`;
+  await sql`truncate skill_mentions, comment_extractions, extraction_versions, comment_versions, comments, ingestion_runs, hiring_threads restart identity`;
+  await sql`insert into extraction_versions (version) values (${EXTRACTION_VERSION})`;
 });
 
 afterEach(async () => {
   await context?.close();
   context = undefined;
+  await stop(extraWorker);
+  extraWorker = undefined;
   await controlHn("/__release");
 });
 

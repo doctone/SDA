@@ -23,6 +23,10 @@ export type CommentBatchResult = {
   processed: number;
 };
 
+export type ReadStoredPostsInput = {
+  version: string;
+};
+
 export const COMMENT_BATCH_SIZE = 25;
 
 /** Hiring threads are monthly, so this is also the number of months collected. */
@@ -33,4 +37,8 @@ export const THREAD_SETTLED_AFTER_DAYS = 35;
 
 export function workflowIdForThread(threadId: number): string {
   return `ingest-thread-${threadId}`;
+}
+
+export function workflowIdForReading(version: string): string {
+  return `read-stored-posts-${version}`;
 }

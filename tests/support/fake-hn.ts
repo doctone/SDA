@@ -24,6 +24,7 @@ function send(response: ServerResponse, status: number, body: unknown): void {
 export async function startFakeHn(): Promise<FakeHn> {
   const items = new Map<number, HnItem>();
   const heldIds = new Set<number>();
+  let requests: string[] = [];
   let waiting: Array<() => void> = [];
 
   function releaseAll(): void {
@@ -50,10 +51,16 @@ export async function startFakeHn(): Promise<FakeHn> {
     }
     if (request.method === "POST" && path === "/__reset") {
       items.clear();
+      requests = [];
       releaseAll();
       return send(response, 204, null);
     }
 
+    if (request.method === "GET" && path === "/__requests") {
+      return send(response, 200, requests);
+    }
+
+    requests.push(path);
     if (request.method === "GET" && path === "/user/whoishiring.json") {
       const submitted = [...items.values()]
         .filter((item) => item.by === "whoishiring" && item.type === "story")

@@ -6,6 +6,7 @@ import postgres from "postgres";
 import type { TestProject } from "vitest/node";
 import { applyMigrations } from "../../scripts/db-migrations";
 import { startFakeHn } from "./fake-hn";
+import { ROOT, startUntilReady, startWorker, stop } from "./processes";
 
 declare module "vitest" {
   export interface ProvidedContext {
@@ -13,10 +14,10 @@ declare module "vitest" {
     hnUrl: string;
     databaseUrl: string;
     temporalAddress: string;
+    workerEnv: Record<string, string>;
   }
 }
 
-const ROOT = path.resolve(__dirname, "../..");
 const TEST_DATABASE = "skills_test";
 const TASK_QUEUE = "hn-ingestion-test";
 
@@ -55,42 +56,6 @@ function run(command: string, args: string[], env: NodeJS.ProcessEnv): Promise<v
   });
 }
 
-function startUntilReady(name: string, command: string, args: string[], env: NodeJS.ProcessEnv, readyLine: RegExp): Promise<ChildProcess> {
-  return new Promise((resolve, reject) => {
-    const child = spawn(command, args, { cwd: ROOT, env, stdio: ["ignore", "pipe", "pipe"], detached: true });
-    let output = "";
-    const onData = (chunk: Buffer) => {
-      output += chunk.toString();
-      if (process.env.TEST_VERBOSE) {
-        process.stdout.write(`[${name}] ${chunk.toString()}`);
-      }
-      if (readyLine.test(output)) {
-        resolve(child);
-      }
-    };
-    child.stdout?.on("data", onData);
-    child.stderr?.on("data", onData);
-    child.once("error", reject);
-    child.once("exit", (code) => reject(new Error(`${name} exited with ${code} before it was ready:\n${output}`)));
-  });
-}
-
-function stop(child: ChildProcess | undefined): Promise<void> {
-  if (!child?.pid || child.exitCode !== null) {
-    return Promise.resolve();
-  }
-  const pid = child.pid;
-  return new Promise((resolve) => {
-    const forceKill = setTimeout(() => process.kill(-pid, "SIGKILL"), 3000);
-    child.removeAllListeners("exit");
-    child.once("exit", () => {
-      clearTimeout(forceKill);
-      resolve();
-    });
-    process.kill(-pid, "SIGTERM");
-  });
-}
-
 const bin = (name: string) => path.join(ROOT, "node_modules", ".bin", name);
 
 export default async function setup(project: TestProject) {
@@ -101,16 +66,19 @@ export default async function setup(project: TestProject) {
     freePort(),
   ]);
 
-  const appEnv: NodeJS.ProcessEnv = {
-    ...process.env,
+  const workerEnv = {
     DATABASE_URL: databaseUrl,
     TEMPORAL_ADDRESS: temporal.address,
     TEMPORAL_NAMESPACE: "default",
     TEMPORAL_TASK_QUEUE: TASK_QUEUE,
-    TEMPORAL_API_KEY: undefined,
     TEMPORAL_WORKFLOW_BUNDLE: path.join(ROOT, "build/worker/workflow-bundle.js"),
-    VERCEL_ENV: undefined,
     HN_API_URL: hn.url,
+  };
+  const appEnv: NodeJS.ProcessEnv = {
+    ...process.env,
+    ...workerEnv,
+    TEMPORAL_API_KEY: undefined,
+    VERCEL_ENV: undefined,
     NODE_ENV: "production",
   };
 
@@ -127,7 +95,7 @@ export default async function setup(project: TestProject) {
       await run(bin("next"), ["build"], appEnv);
     }
     [worker, app] = await Promise.all([
-      startUntilReady("worker", process.execPath, ["build/worker/src/temporal/worker.js"], appEnv, /worker listening/),
+      startWorker(appEnv),
       startUntilReady("next", bin("next"), ["start", "-H", "127.0.0.1", "-p", String(appPort)], appEnv, /Ready/i),
     ]);
   } catch (error) {
@@ -139,6 +107,7 @@ export default async function setup(project: TestProject) {
   project.provide("hnUrl", hn.url);
   project.provide("databaseUrl", databaseUrl);
   project.provide("temporalAddress", temporal.address);
+  project.provide("workerEnv", workerEnv);
 
   return teardown;
 }
