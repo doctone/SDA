@@ -109,6 +109,13 @@ async function storeComment(threadId: number, commentId: number, item: HnItem | 
         last_fetched_at = now(),
         text_changed_at = case when comments.content_hash is distinct from excluded.content_hash then now() else comments.text_changed_at end
     `;
+    if (textHtml !== null && contentHash !== null) {
+      await tx`
+        insert into comment_versions (comment_id, text_html, content_hash)
+        values (${commentId}, ${textHtml}, ${contentHash})
+        on conflict (comment_id, content_hash) do nothing
+      `;
+    }
     await tx`delete from skill_mentions where comment_id = ${commentId} and extraction_version = ${EXTRACTION_VERSION}`;
     if (mentions.length > 0) {
       const rows = mentions.map((mention) => ({

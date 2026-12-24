@@ -70,7 +70,7 @@ beforeAll(async () => {
 beforeEach(async () => {
   await controlHn("/__reset");
   await terminateRunningWorkflows();
-  await sql`truncate skill_mentions, comments, ingestion_runs, hiring_threads restart identity`;
+  await sql`truncate skill_mentions, comment_versions, comments, ingestion_runs, hiring_threads restart identity`;
 });
 
 afterEach(async () => {
