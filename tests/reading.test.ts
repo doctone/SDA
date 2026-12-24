@@ -30,6 +30,12 @@ async function readShares(page: Page): Promise<string[][]> {
   return Promise.all(rows.map(async (row) => (await row.locator("td").allInnerTexts()).map((cell) => cell.trim()).filter(Boolean).slice(1, 3)));
 }
 
+async function countQuotes(page: Page): Promise<number> {
+  const quotes = page.getByRole("region", { name: "What employers wrote" });
+  await quotes.waitFor();
+  return quotes.getByRole("listitem").count();
+}
+
 it("reads stored posts under the current version without asking HN", async () => {
   await hn.publish(...monthlyThread(2026, 6, Array.from({ length: 30 }, (_, index) => (index % 2 === 0 ? "Our stack: Python." : "Join us."))));
   await runScheduledCollection();
@@ -64,7 +70,7 @@ it("starts reading when a worker starts and keeps the old figures on the pages u
     expect(await readShares(during)).toEqual([["Python", "50%"]]);
     expect(await during.getByText("Latest: Jun 2026, 2 posts.").count()).toBe(1);
     await during.goto("/skills/python");
-    expect(await during.getByRole("region", { name: "What employers wrote" }).getByRole("listitem").count()).toBe(1);
+    expect(await countQuotes(during)).toBe(1);
     await during.context().close();
   } finally {
     await release();
@@ -79,7 +85,7 @@ it("starts reading when a worker starts and keeps the old figures on the pages u
   ]);
   expect(await after.getByText("Latest: Jul 2026, 1 posts.").count()).toBe(1);
   await after.goto("/skills/rust");
-  expect(await after.getByRole("region", { name: "What employers wrote" }).getByRole("listitem").count()).toBe(2);
+  expect(await countQuotes(after)).toBe(2);
 });
 
 it("changes nothing when it runs twice", async () => {
