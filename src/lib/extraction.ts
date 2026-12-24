@@ -2,7 +2,7 @@ import type { HnItem } from "./hn";
 import { HIRING_ACCOUNT, hnHtmlToPlainText } from "./hn";
 import { SKILLS } from "./skills";
 
-export const EXTRACTION_VERSION = "v1";
+export const EXTRACTION_VERSION = "v2";
 
 export type Eligibility = "posting" | "not_posting" | "excluded";
 

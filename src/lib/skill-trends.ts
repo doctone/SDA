@@ -1,7 +1,7 @@
 import { getSql } from "./db";
 import type { MentionClass } from "./extraction";
 import { getShownExtractionVersion } from "./extraction-versions";
-import { SKILLS } from "./skills";
+import { SKILLS, type SkillDefinition } from "./skills";
 
 export const TREND_MONTHS = 12;
 export const COMPARED_MONTHS = TREND_MONTHS / 2;
@@ -22,9 +22,7 @@ export type MonthPoint = {
   share: number | null;
 };
 
-export type SkillTrend = {
-  key: string;
-  label: string;
+export type SkillTrend = Pick<SkillDefinition, "key" | "label" | "type" | "groups"> & {
   points: MonthPoint[];
   latest: MonthPoint;
   /** Mean monthly share of the latest half minus the half before, in percentage points to 1 decimal. */
@@ -58,13 +56,15 @@ function countMentions(points: MonthPoint[]): number {
   return points.reduce((sum, point) => sum + point.mentioned, 0);
 }
 
-function toTrend(skill: { key: string; label: string }, points: MonthPoint[]): SkillTrend {
+function toTrend(skill: SkillDefinition, points: MonthPoint[]): SkillTrend {
   const before = points.slice(0, COMPARED_MONTHS);
   const recent = points.slice(COMPARED_MONTHS);
   const [beforeShare, recentShare] = [meanShare(before), meanShare(recent)];
   return {
     key: skill.key,
     label: skill.label,
+    type: skill.type,
+    groups: skill.groups,
     points,
     latest: points[points.length - 1],
     change: beforeShare === null || recentShare === null ? null : Math.round((recentShare - beforeShare) * 1000) / 10,
