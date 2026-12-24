@@ -77,4 +77,15 @@ test("copies the post text already held into versions", async () => {
   ]);
 });
 
+test("marks posts already held as read with the first extraction version", async () => {
+  await sql.unsafe(readFileSync(path.join(process.cwd(), "db", "schema.sql"), "utf8"));
+  await sql`insert into hiring_threads (id, title, posted_by, posted_at, reported_comment_count) values (1, 'Thread', 'whoishiring', now(), 1)`;
+  await sql`insert into comments (id, thread_id, eligibility, eligibility_reason) values (2, 1, 'posting', 'test')`;
+
+  await applyMigrations(sql);
+
+  expect(await sql`select comment_id::integer as id, extraction_version as version from comment_extractions`).toEqual([{ id: 2, version: "v1" }]);
+  expect(await sql`select version from extraction_versions`).toEqual([{ version: "v1" }]);
+});
+
 afterAll(() => sql.end());

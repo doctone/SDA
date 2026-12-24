@@ -1,5 +1,6 @@
 import { getSql } from "./db";
-import { EXTRACTION_VERSION, type MentionClass } from "./extraction";
+import type { MentionClass } from "./extraction";
+import { getShownExtractionVersion } from "./extraction-versions";
 import { SKILLS } from "./skills";
 
 export const TREND_MONTHS = 12;
@@ -74,11 +75,13 @@ function toTrend(skill: { key: string; label: string }, points: MonthPoint[]): S
 /** Null until a first month has been collected. Months still being collected for the first time are left out. */
 export async function getSkillTrends(): Promise<SkillTrends | null> {
   const sql = getSql();
+  const version = await getShownExtractionVersion();
   const collectedPostings = sql`
     select c.id, to_char(t.posted_at at time zone 'UTC', 'YYYY-MM') as month
     from comments c
     join hiring_threads t on t.id = c.thread_id
     where c.eligibility = 'posting'
+      and exists (select 1 from comment_extractions e where e.comment_id = c.id and e.extraction_version = ${version})
       and exists (select 1 from ingestion_runs r where r.thread_id = t.id and r.status = 'completed')
   `;
   const [monthRows, countRows] = await Promise.all([
@@ -92,7 +95,7 @@ export async function getSkillTrends(): Promise<SkillTrends | null> {
         count(distinct p.id)::integer as mentioned,
         (count(distinct p.id) filter (where m.mention_class in ('requested', 'preferred')))::integer as "askedFor"
       from (${collectedPostings}) p
-      join skill_mentions m on m.comment_id = p.id and m.extraction_version = ${EXTRACTION_VERSION}
+      join skill_mentions m on m.comment_id = p.id and m.extraction_version = ${version}
       group by p.month, m.skill_key
     `,
   ]);
@@ -146,6 +149,7 @@ export type SkillQuote = {
 /** One quote per post, newest first. Each post shows its clearest mention of the skill. */
 export async function getSkillQuotes(skillKey: string, fromMonth: string, limit: number): Promise<SkillQuote[]> {
   const sql = getSql();
+  const version = await getShownExtractionVersion();
   return sql<SkillQuote[]>`
     select * from (
       select distinct on (c.id)
@@ -158,7 +162,7 @@ export async function getSkillQuotes(skillKey: string, fromMonth: string, limit:
       join comments c on c.id = m.comment_id
       join hiring_threads t on t.id = c.thread_id
       where m.skill_key = ${skillKey}
-        and m.extraction_version = ${EXTRACTION_VERSION}
+        and m.extraction_version = ${version}
         and c.eligibility = 'posting'
         and to_char(t.posted_at at time zone 'UTC', 'YYYY-MM') >= ${fromMonth}
         and exists (select 1 from ingestion_runs r where r.thread_id = t.id and r.status = 'completed')

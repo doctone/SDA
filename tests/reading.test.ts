@@ -1,0 +1,120 @@
+import type { Page } from "playwright";
+import { expect, it, vi } from "vitest";
+import { EXTRACTION_VERSION } from "../src/lib/extraction";
+import { monthlyThread } from "./support/hn-fixtures";
+import { hn, holdPost, openPage, readingFinished, readStoredPosts, runScheduledCollection, sql, startNewWorker } from "./support/harness";
+
+const OLD_VERSION = "v0";
+
+const mentionsUnder = (version: string) => sql<{ commentId: number; skill: string; mentionClass: string; excerpt: string }[]>`
+  select comment_id::integer as "commentId", skill_key as skill, mention_class as "mentionClass", excerpt
+  from skill_mentions where extraction_version = ${version} order by comment_id, skill_key, id
+`;
+
+const extractionState = async () => ({
+  mentions: await sql`select * from skill_mentions order by id`,
+  reads: await sql`select * from comment_extractions order by comment_id, extraction_version`,
+  versions: await sql`select * from extraction_versions order by version`,
+});
+
+async function moveStoredPostsToOldVersion(): Promise<void> {
+  await sql`update skill_mentions set extraction_version = ${OLD_VERSION}`;
+  await sql`update comment_extractions set extraction_version = ${OLD_VERSION}`;
+  await sql`update extraction_versions set version = ${OLD_VERSION}`;
+}
+
+async function readShares(page: Page): Promise<string[][]> {
+  const table = page.getByRole("table", { name: "Skills by share of posts" });
+  await table.waitFor();
+  const rows = await table.locator("tbody tr").all();
+  return Promise.all(rows.map(async (row) => (await row.locator("td").allInnerTexts()).map((cell) => cell.trim()).filter(Boolean).slice(1, 3)));
+}
+
+async function countQuotes(page: Page): Promise<number> {
+  const quotes = page.getByRole("region", { name: "What employers wrote" });
+  await quotes.waitFor();
+  return quotes.getByRole("listitem").count();
+}
+
+it("reads stored posts under the current version without asking HN", async () => {
+  await hn.publish(...monthlyThread(2026, 6, Array.from({ length: 30 }, (_, index) => (index % 2 === 0 ? "Our stack: Python." : "Join us."))));
+  await runScheduledCollection();
+  const collected = await mentionsUnder(EXTRACTION_VERSION);
+  await moveStoredPostsToOldVersion();
+  const requestsBefore = await hn.requests();
+
+  await readStoredPosts();
+
+  expect(collected).toHaveLength(15);
+  expect(await mentionsUnder(EXTRACTION_VERSION)).toEqual(collected);
+  expect(await mentionsUnder(OLD_VERSION)).toEqual(collected);
+  expect(requestsBefore.length).toBeGreaterThan(0);
+  expect(await hn.requests()).toEqual(requestsBefore);
+});
+
+it("starts reading when a worker starts and keeps the old figures on the pages until it finishes", async () => {
+  const [thread, first, second] = monthlyThread(2026, 6, ["Python and Rust.", "Python and Rust."]);
+  await hn.publish(thread, first, second);
+  await runScheduledCollection();
+  await moveStoredPostsToOldVersion();
+  await sql`delete from skill_mentions where skill_key = 'rust' or comment_id = ${second.id}`;
+  const release = await holdPost(second.id);
+
+  try {
+    await startNewWorker();
+    await vi.waitFor(async () => expect(await mentionsUnder(EXTRACTION_VERSION)).toHaveLength(2), { timeout: 20_000 });
+    await hn.publish(...monthlyThread(2026, 7, ["Kafka."]));
+    expect(await runScheduledCollection()).toBe("COMPLETED");
+
+    const during = await openPage("/");
+    expect(await readShares(during)).toEqual([["Python", "50%"]]);
+    expect(await during.getByText("Latest: Jun 2026, 2 posts.").count()).toBe(1);
+    await during.goto("/skills/python");
+    expect(await countQuotes(during)).toBe(1);
+    await during.context().close();
+  } finally {
+    await release();
+  }
+  await readingFinished();
+
+  const after = await openPage("/");
+  expect(await readShares(after)).toEqual([
+    ["Kafka", "100%"],
+    ["Python", "0%"],
+    ["Rust", "0%"],
+  ]);
+  expect(await after.getByText("Latest: Jul 2026, 1 posts.").count()).toBe(1);
+  await after.goto("/skills/rust");
+  expect(await countQuotes(after)).toBe(2);
+});
+
+it("changes nothing when it runs twice", async () => {
+  await hn.publish(...monthlyThread(2026, 6, ["Our stack: Python.", "Join us."]));
+  await runScheduledCollection();
+  await moveStoredPostsToOldVersion();
+  await readStoredPosts();
+  const afterFirst = await extractionState();
+
+  await readStoredPosts();
+
+  expect(afterFirst.versions).toHaveLength(2);
+  expect(await extractionState()).toEqual(afterFirst);
+});
+
+it("deletes mentions from versions older than the previous one", async () => {
+  await hn.publish(...monthlyThread(2026, 6, ["Our stack: Python."]));
+  await runScheduledCollection();
+  await moveStoredPostsToOldVersion();
+  await sql`insert into extraction_versions (version, completed_at) values ('older', now() - interval '1 day')`;
+  await sql`insert into comment_extractions select comment_id, 'older' from comment_extractions`;
+  await sql`
+    insert into skill_mentions (comment_id, skill_key, mention_class, excerpt, extraction_version)
+    select comment_id, skill_key, mention_class, excerpt, 'older' from skill_mentions
+  `;
+
+  await readStoredPosts();
+
+  expect(await mentionsUnder("older")).toEqual([]);
+  expect(await mentionsUnder(OLD_VERSION)).toHaveLength(1);
+  expect(await mentionsUnder(EXTRACTION_VERSION)).toHaveLength(1);
+});

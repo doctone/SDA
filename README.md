@@ -21,6 +21,10 @@ appear in the app as they finish, newest first. After that it runs on Mondays at
 06:00 UTC, picking up new posts in recent threads and any month that is missing. To
 run it early, trigger the schedule in the Temporal UI.
 
+When the skill patterns change, bump `EXTRACTION_VERSION` in `src/lib/extraction.ts`.
+On its next start the worker reads the stored posts again, without going back to HN.
+Pages keep the old figures until every post has been read.
+
 | Service | URL |
 | --- | --- |
 | Web app | http://localhost:3000 |

@@ -1,13 +1,17 @@
 import { createHash } from "node:crypto";
 import { ApplicationFailure, heartbeat } from "@temporalio/activity";
+import type { TransactionSql } from "postgres";
 import { getSql } from "../lib/db";
 import { EXTRACTION_VERSION, decideEligibility, extractSkillMentions } from "../lib/extraction";
+import { findUnreadPostIds, getShownExtractionVersion } from "../lib/extraction-versions";
 import { checkHiringThread, fetchHiringAccountItemIds, fetchHnItem, hnHtmlToPlainText, type HnItem } from "../lib/hn";
 import {
+  COMMENT_BATCH_SIZE,
   THREAD_SETTLED_AFTER_DAYS,
   THREADS_TO_COLLECT,
   type CommentBatchInput,
   type CommentBatchResult,
+  type ReadStoredPostsInput,
   type RunKey,
   type ThreadSummary,
 } from "./shared";
@@ -82,6 +86,26 @@ function hashText(text: string): string {
   return createHash("sha256").update(text).digest("hex");
 }
 
+async function storeMentions(tx: TransactionSql, commentId: number, postingText: string | null): Promise<void> {
+  const mentions = postingText === null ? [] : extractSkillMentions(postingText);
+  await tx`delete from skill_mentions where comment_id = ${commentId} and extraction_version = ${EXTRACTION_VERSION}`;
+  if (mentions.length > 0) {
+    const rows = mentions.map((mention) => ({
+      comment_id: commentId,
+      skill_key: mention.skillKey,
+      mention_class: mention.mentionClass,
+      excerpt: mention.excerpt,
+      extraction_version: EXTRACTION_VERSION,
+    }));
+    await tx`insert into skill_mentions ${tx(rows)}`;
+  }
+  await tx`
+    insert into comment_extractions (comment_id, extraction_version)
+    values (${commentId}, ${EXTRACTION_VERSION})
+    on conflict do nothing
+  `;
+}
+
 async function storeComment(threadId: number, commentId: number, item: HnItem | null): Promise<void> {
   const sql = getSql();
   const resolved: HnItem = item ?? { id: commentId, parent: threadId, deleted: true };
@@ -89,7 +113,6 @@ async function storeComment(threadId: number, commentId: number, item: HnItem | 
   const textHtml = resolved.text ?? null;
   const textPlain = textHtml === null ? null : hnHtmlToPlainText(textHtml);
   const contentHash = textHtml === null ? null : hashText(textHtml);
-  const mentions = decision.eligibility === "posting" && textPlain !== null ? extractSkillMentions(textPlain) : [];
   const postedAt = resolved.time === undefined ? null : new Date(resolved.time * 1000);
 
   await sql.begin(async (tx) => {
@@ -116,17 +139,7 @@ async function storeComment(threadId: number, commentId: number, item: HnItem | 
         on conflict (comment_id, content_hash) do nothing
       `;
     }
-    await tx`delete from skill_mentions where comment_id = ${commentId} and extraction_version = ${EXTRACTION_VERSION}`;
-    if (mentions.length > 0) {
-      const rows = mentions.map((mention) => ({
-        comment_id: commentId,
-        skill_key: mention.skillKey,
-        mention_class: mention.mentionClass,
-        excerpt: mention.excerpt,
-        extraction_version: EXTRACTION_VERSION,
-      }));
-      await tx`insert into skill_mentions ${tx(rows)}`;
-    }
+    await storeMentions(tx, commentId, decision.eligibility === "posting" ? textPlain : null);
   });
 }
 
@@ -160,4 +173,52 @@ export async function recordRunFailed({ workflowId, runId, error }: RunKey & { e
     update ingestion_runs set status = 'failed', error = ${error}, finished_at = now()
     where workflow_id = ${workflowId} and run_id = ${runId}
   `;
+}
+
+function requireVersion(version: string): void {
+  if (version !== EXTRACTION_VERSION) {
+    throw new Error(`This worker reads posts with ${EXTRACTION_VERSION}, not ${version}`);
+  }
+}
+
+export async function readStoredPostBatch({ version }: ReadStoredPostsInput): Promise<CommentBatchResult> {
+  requireVersion(version);
+  const sql = getSql();
+  let processed = 0;
+  for (const commentId of await findUnreadPostIds(COMMENT_BATCH_SIZE)) {
+    await sql.begin(async (tx) => {
+      const [comment] = await tx<{ postingText: string | null }[]>`
+        select case when eligibility = 'posting' then text_plain end as "postingText"
+        from comments where id = ${commentId}
+        for update
+      `;
+      await storeMentions(tx, commentId, comment.postingText);
+    });
+    processed += 1;
+    heartbeat({ processed });
+  }
+  return { processed };
+}
+
+export async function finishExtractionVersion({ version }: ReadStoredPostsInput): Promise<void> {
+  requireVersion(version);
+  if ((await getShownExtractionVersion()) !== version) {
+    const sql = getSql();
+    await sql`
+      insert into extraction_versions (version) values (${version})
+      on conflict (version) do update set completed_at = excluded.completed_at
+    `;
+  }
+  await deleteOldExtractions();
+}
+
+async function deleteOldExtractions(): Promise<void> {
+  const sql = getSql();
+  await sql.begin(async (tx) => {
+    const kept = await tx<{ version: string }[]>`select version from extraction_versions order by completed_at desc limit 2`;
+    const versions = kept.map((row) => row.version);
+    await tx`delete from skill_mentions where extraction_version <> all(${versions})`;
+    await tx`delete from comment_extractions where extraction_version <> all(${versions})`;
+    await tx`delete from extraction_versions where version <> all(${versions})`;
+  });
 }
