@@ -22,25 +22,34 @@ export type HnItem = z.infer<typeof hnItemSchema>;
 
 const hnUserSchema = z.object({ submitted: z.array(z.number().int()).default([]) });
 
-/** Item IDs posted by the hiring account, newest first. */
-export async function fetchHiringAccountItemIds(): Promise<number[]> {
-  const response = await fetch(`${readEnv().HN_API_URL}/user/${HIRING_ACCOUNT}.json`);
-  if (!response.ok) {
-    throw new Error(`HN API returned ${response.status} for user ${HIRING_ACCOUNT}`);
-  }
-  return hnUserSchema.parse(await response.json()).submitted;
+export type HnKind = "item" | "user";
+
+export type HnResponse = { url: string; status: number; body: string };
+
+export async function fetchHn(kind: HnKind, id: string): Promise<HnResponse> {
+  const url = `${readEnv().HN_API_URL}/${kind}/${id}.json`;
+  const response = await fetch(url);
+  return { url, status: response.status, body: await response.text() };
 }
 
-export async function fetchHnItem(id: number): Promise<HnItem | null> {
-  const response = await fetch(`${readEnv().HN_API_URL}/item/${id}.json`);
-  if (!response.ok) {
-    throw new Error(`HN API returned ${response.status} for item ${id}`);
+function parseJson(body: string): unknown {
+  try {
+    return JSON.parse(body);
+  } catch {
+    return undefined;
   }
-  const body: unknown = await response.json();
-  if (body === null) {
-    return null;
-  }
-  return hnItemSchema.parse(body);
+}
+
+export type ParsedHnItem = { isReadable: true; item: HnItem | null } | { isReadable: false };
+
+export function parseHnItem(body: string): ParsedHnItem {
+  const parsed = hnItemSchema.nullable().safeParse(parseJson(body));
+  return parsed.success ? { isReadable: true, item: parsed.data } : { isReadable: false };
+}
+
+/** Item IDs posted by the hiring account, newest first. */
+export function parseHiringAccountItemIds(body: string): number[] {
+  return hnUserSchema.parse(parseJson(body)).submitted;
 }
 
 export function hnItemUrl(id: number): string {

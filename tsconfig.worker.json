@@ -9,6 +9,6 @@
     "outDir": "build/worker",
     "plugins": []
   },
-  "include": ["src/temporal/**/*.ts", "scripts/migrate.ts"],
+  "include": ["src/temporal/**/*.ts", "scripts/migrate.ts", "scripts/remove-posts.ts"],
   "exclude": ["node_modules", "build"]
 }

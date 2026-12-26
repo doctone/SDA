@@ -8,6 +8,7 @@
     "build:worker": "tsc -p tsconfig.worker.json && node scripts/build-workflows.mjs",
     "start:worker": "node build/worker/src/temporal/worker.js",
     "db:migrate": "node build/worker/scripts/migrate.js",
+    "posts:remove": "node build/worker/scripts/remove-posts.js",
     "start": "next start",
     "lint": "eslint",
     "test": "vitest run",

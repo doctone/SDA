@@ -3,7 +3,8 @@ import type { AddressInfo } from "node:net";
 import { z } from "zod";
 import { hnItemSchema, type HnItem } from "../../src/lib/hn";
 
-const itemsBody = z.array(hnItemSchema);
+const itemsBody = z.array(hnItemSchema.loose());
+const rawBody = z.object({ id: z.number().int(), body: z.string() });
 const idsBody = z.object({ ids: z.array(z.number().int()) });
 
 export type FakeHn = { url: string; close: () => Promise<void> };
@@ -24,7 +25,10 @@ function send(response: ServerResponse, status: number, body: unknown): void {
 export async function startFakeHn(): Promise<FakeHn> {
   const items = new Map<number, HnItem>();
   const heldIds = new Set<number>();
+  const rawBodies = new Map<number, string>();
   let requests: string[] = [];
+  let sent: Array<{ path: string; body: string }> = [];
+  let isRefusing = false;
   let waiting: Array<() => void> = [];
 
   function releaseAll(): void {
@@ -34,11 +38,26 @@ export async function startFakeHn(): Promise<FakeHn> {
     callbacks.forEach((callback) => callback());
   }
 
+  function sendRecorded(response: ServerResponse, path: string, body: string): void {
+    sent.push({ path, body });
+    response.writeHead(200, { "content-type": "application/json" });
+    response.end(body);
+  }
+
   async function handle(request: IncomingMessage, response: ServerResponse): Promise<void> {
     const path = new URL(request.url ?? "/", "http://localhost").pathname;
 
     if (request.method === "PUT" && path === "/__items") {
       itemsBody.parse(await readJson(request)).forEach((item) => items.set(item.id, item));
+      return send(response, 204, null);
+    }
+    if (request.method === "POST" && path === "/__raw") {
+      const { id, body } = rawBody.parse(await readJson(request));
+      rawBodies.set(id, body);
+      return send(response, 204, null);
+    }
+    if (request.method === "POST" && path === "/__refuse") {
+      isRefusing = true;
       return send(response, 204, null);
     }
     if (request.method === "POST" && path === "/__hold") {
@@ -51,7 +70,10 @@ export async function startFakeHn(): Promise<FakeHn> {
     }
     if (request.method === "POST" && path === "/__reset") {
       items.clear();
+      rawBodies.clear();
       requests = [];
+      sent = [];
+      isRefusing = false;
       releaseAll();
       return send(response, 204, null);
     }
@@ -60,13 +82,20 @@ export async function startFakeHn(): Promise<FakeHn> {
       return send(response, 200, requests);
     }
 
+    if (request.method === "GET" && path === "/__sent") {
+      return send(response, 200, sent);
+    }
+
     requests.push(path);
+    if (isRefusing) {
+      return send(response, 503, { error: "refused" });
+    }
     if (request.method === "GET" && path === "/user/whoishiring.json") {
       const submitted = [...items.values()]
         .filter((item) => item.by === "whoishiring" && item.type === "story")
         .sort((a, b) => (b.time ?? 0) - (a.time ?? 0))
         .map((item) => item.id);
-      return send(response, 200, { id: "whoishiring", submitted });
+      return sendRecorded(response, path, JSON.stringify({ id: "whoishiring", submitted }));
     }
 
     const match = /^\/item\/(\d+)\.json$/.exec(path);
@@ -75,7 +104,7 @@ export async function startFakeHn(): Promise<FakeHn> {
       if (heldIds.has(id)) {
         await new Promise<void>((resolve) => waiting.push(resolve));
       }
-      return send(response, 200, items.get(id) ?? null);
+      return sendRecorded(response, path, rawBodies.get(id) ?? JSON.stringify(items.get(id) ?? null));
     }
     send(response, 404, { error: `no route for ${request.method} ${path}` });
   }

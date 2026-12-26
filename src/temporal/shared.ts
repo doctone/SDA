@@ -23,6 +23,11 @@ export type CommentBatchResult = {
   processed: number;
 };
 
+export type RebuildCommentBatchInput = {
+  threadId: number;
+  commentIds: number[];
+};
+
 export type ReadStoredPostsInput = {
   version: string;
 };

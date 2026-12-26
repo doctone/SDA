@@ -25,6 +25,18 @@ When the skill patterns change, bump `EXTRACTION_VERSION` in `src/lib/extraction
 On its next start the worker reads the stored posts again, without going back to HN.
 Pages keep the old figures until every post has been read.
 
+Every HN response is saved as received, and posts are built from the saved copy: see
+[ADR 3](docs/adr/0003-raw-first.md). To build them all again without going back to HN,
+start the `rebuildCleanLayer` workflow, which takes no input, from the Temporal UI on the
+`hn-ingestion` task queue.
+
+To remove one post, or everything from one author, and stop it being collected again:
+
+```sh
+docker compose exec worker pnpm exec tsx scripts/remove-posts.ts --post <HN item ID>
+docker compose exec worker pnpm exec tsx scripts/remove-posts.ts --author <HN username>
+```
+
 Each skill in `src/lib/skills.ts` has one type and any number of groups. Narrow the home
 page with either, for example `/?type=database` or `/?group=data-pipelines`.
 
