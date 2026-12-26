@@ -1,11 +1,13 @@
 import { ApplicationFailure, heartbeat, log } from "@temporalio/activity";
 import type { TransactionSql } from "postgres";
 import { getSql } from "../lib/db";
-import { EXTRACTION_VERSION, decideEligibility, extractSkillMentions } from "../lib/extraction";
-import { findUnreadPostIds, getShownExtractionVersion } from "../lib/extraction-versions";
+import { EXTRACTION_VERSION, decideEligibility } from "../lib/extraction";
+import { findUnreadListings, findUnreadPostIds, getShownExtractionVersion } from "../lib/extraction-versions";
 import { checkHiringThread, fetchHn, HIRING_ACCOUNT, hnHtmlToPlainText, parseHiringAccountItemIds, type HnItem, type HnKind } from "../lib/hn";
 import { fetchGreenhouseBoard } from "../lib/greenhouse";
 import { GREENHOUSE_BOARDS } from "../lib/greenhouse-boards";
+import { buildGreenhousePosts, findSavedBoards } from "../lib/greenhouse-posts";
+import { deletePosts, storePostMentions, storePosts, toHnPost } from "../lib/posts";
 import { saveBoardResponse } from "../lib/raw-boards";
 import {
   findSavedHiringAccountItemIds,
@@ -128,17 +130,10 @@ export async function fetchAndStoreThread({ workflowId, runId, threadId }: RunKe
 }
 
 async function storeMentions(tx: TransactionSql, commentId: number, postingText: string | null): Promise<void> {
-  const mentions = postingText === null ? [] : extractSkillMentions(postingText);
   await tx`delete from skill_mentions where comment_id = ${commentId} and extraction_version = ${EXTRACTION_VERSION}`;
-  if (mentions.length > 0) {
-    const rows = mentions.map((mention) => ({
-      comment_id: commentId,
-      skill_key: mention.skillKey,
-      mention_class: mention.mentionClass,
-      excerpt: mention.excerpt,
-      extraction_version: EXTRACTION_VERSION,
-    }));
-    await tx`insert into skill_mentions ${tx(rows)}`;
+  if (postingText !== null) {
+    const [post] = await tx<{ id: string }[]>`select id from posts where source = 'hn' and source_id = ${String(commentId)}`;
+    await storePostMentions(tx, [{ id: post.id, text: postingText, commentId }]);
   }
   await tx`
     insert into comment_extractions (comment_id, extraction_version)
@@ -194,7 +189,13 @@ async function buildComment(threadId: number, commentId: number): Promise<void> 
         text_changed_at = case when comments.content_hash is distinct from excluded.content_hash then excluded.text_changed_at else comments.text_changed_at end
     `;
     await storeCommentVersions(tx, commentId, readable);
-    await storeMentions(tx, commentId, decision.eligibility === "posting" ? textPlain : null);
+    const postingText = decision.eligibility === "posting" ? textPlain : null;
+    if (postingText === null) {
+      await deletePosts(tx, "hn", [String(commentId)]);
+    } else {
+      await storePosts(tx, [toHnPost(commentId, postingText, { firstSeenAt: firstFetchedAt, lastSeenAt: latest.lastFetchedAt })]);
+    }
+    await storeMentions(tx, commentId, postingText);
   });
 }
 
@@ -264,9 +265,25 @@ export async function listGreenhouseBoards(): Promise<string[]> {
   return GREENHOUSE_BOARDS.map(({ board }) => board);
 }
 
+async function buildBoard(board: string): Promise<void> {
+  const { unreadable } = await buildGreenhousePosts(board);
+  if (unreadable.length > 0) {
+    log.warn("saved jobs could not be read", { board, unreadable });
+  }
+}
+
+export async function findSavedGreenhouseBoards(): Promise<string[]> {
+  return findSavedBoards();
+}
+
+export async function rebuildGreenhouseBoard({ board }: GreenhouseBoardInput): Promise<void> {
+  await buildBoard(board);
+}
+
 export async function collectGreenhouseBoard({ board }: GreenhouseBoardInput): Promise<void> {
   const response = await fetchGreenhouseBoard(board);
   const { isSplit } = await saveBoardResponse(board, response);
+  await buildBoard(board);
   if (response.status === 404) {
     throw ApplicationFailure.nonRetryable(`Greenhouse has no board called ${board}`, "BoardNotFound");
   }
@@ -290,14 +307,23 @@ export async function readStoredPostBatch({ version }: ReadStoredPostsInput): Pr
   let processed = 0;
   for (const commentId of await findUnreadPostIds(COMMENT_BATCH_SIZE)) {
     await sql.begin(async (tx) => {
-      const [comment] = await tx<{ postingText: string | null }[]>`
-        select case when eligibility = 'posting' then text_plain end as "postingText"
+      const [comment] = await tx<{ postingText: string | null; firstSeenAt: Date; lastSeenAt: Date }[]>`
+        select case when eligibility = 'posting' then text_plain end as "postingText", first_fetched_at as "firstSeenAt", last_fetched_at as "lastSeenAt"
         from comments where id = ${commentId}
         for update
       `;
+      if (comment.postingText !== null) {
+        await storePosts(tx, [toHnPost(commentId, comment.postingText, comment)]);
+      }
       await storeMentions(tx, commentId, comment.postingText);
     });
     processed += 1;
+    heartbeat({ processed });
+  }
+  const listings = await findUnreadListings(COMMENT_BATCH_SIZE);
+  if (listings.length > 0) {
+    await sql.begin((tx) => storePostMentions(tx, listings));
+    processed += listings.length;
     heartbeat({ processed });
   }
   return { processed };
@@ -321,6 +347,7 @@ async function deleteOldExtractions(): Promise<void> {
     const kept = await tx<{ version: string }[]>`select version from extraction_versions order by completed_at desc limit 2`;
     const versions = kept.map((row) => row.version);
     await tx`delete from skill_mentions where extraction_version <> all(${versions})`;
+    await tx`delete from post_extractions where extraction_version <> all(${versions})`;
     await tx`delete from comment_extractions where extraction_version <> all(${versions})`;
     await tx`delete from extraction_versions where version <> all(${versions})`;
   });

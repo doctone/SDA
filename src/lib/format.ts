@@ -13,3 +13,8 @@ export function formatDay(date: Date): string {
 export function formatShare(share: number | null): string {
   return share === null ? "–" : `${Math.round(share * 100)}%`;
 }
+
+export function formatPoints(points: number): string {
+  const sign = points > 0 ? "+" : points < 0 ? "−" : "";
+  return `${sign}${Math.abs(points).toFixed(1)}`;
+}
