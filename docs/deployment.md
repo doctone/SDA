@@ -64,9 +64,9 @@ app in Chromium. Build the Linux image with:
 docker build -f Dockerfile.worker -t sda-worker .
 ```
 
-After the first deploy, confirm that Temporal Cloud lists the schedule
-`collect-hiring-threads` and that its first run completes. The worker creates the
-schedule on startup, which needs the Write access described above.
+After the first deploy, confirm that Temporal Cloud lists the schedules
+`collect-hiring-threads` and `collect-greenhouse-boards`, and that their first runs
+complete. The worker creates them on startup, which needs the Write access described above.
 Do not consider Cloud networking or credentials verified until this succeeds.
 
 ## Production CI/CD

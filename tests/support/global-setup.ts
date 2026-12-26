@@ -6,12 +6,14 @@ import postgres from "postgres";
 import type { TestProject } from "vitest/node";
 import { applyMigrations } from "../../scripts/db-migrations";
 import { startFakeHn } from "./fake-hn";
+import { startFakeGreenhouse } from "./fake-greenhouse";
 import { ROOT, startUntilReady, startWorker, stop } from "./processes";
 
 declare module "vitest" {
   export interface ProvidedContext {
     appUrl: string;
     hnUrl: string;
+    greenhouseUrl: string;
     databaseUrl: string;
     temporalAddress: string;
     workerEnv: Record<string, string>;
@@ -59,9 +61,10 @@ function run(command: string, args: string[], env: NodeJS.ProcessEnv): Promise<v
 const bin = (name: string) => path.join(ROOT, "node_modules", ".bin", name);
 
 export default async function setup(project: TestProject) {
-  const [databaseUrl, hn, temporal, appPort] = await Promise.all([
+  const [databaseUrl, hn, greenhouse, temporal, appPort] = await Promise.all([
     createTestDatabase(),
     startFakeHn(),
+    startFakeGreenhouse(),
     TestWorkflowEnvironment.createLocal(),
     freePort(),
   ]);
@@ -73,6 +76,7 @@ export default async function setup(project: TestProject) {
     TEMPORAL_TASK_QUEUE: TASK_QUEUE,
     TEMPORAL_WORKFLOW_BUNDLE: path.join(ROOT, "build/worker/workflow-bundle.js"),
     HN_API_URL: hn.url,
+    GREENHOUSE_API_URL: `${greenhouse.url}/v1/boards`,
   };
   const appEnv: NodeJS.ProcessEnv = {
     ...process.env,
@@ -86,7 +90,7 @@ export default async function setup(project: TestProject) {
   let app: ChildProcess | undefined;
   const teardown = async () => {
     await Promise.all([stop(app), stop(worker)]);
-    await Promise.all([hn.close(), temporal.teardown()]);
+    await Promise.all([hn.close(), greenhouse.close(), temporal.teardown()]);
   };
 
   try {
@@ -105,6 +109,7 @@ export default async function setup(project: TestProject) {
 
   project.provide("appUrl", `http://127.0.0.1:${appPort}`);
   project.provide("hnUrl", hn.url);
+  project.provide("greenhouseUrl", greenhouse.url);
   project.provide("databaseUrl", databaseUrl);
   project.provide("temporalAddress", temporal.address);
   project.provide("workerEnv", workerEnv);

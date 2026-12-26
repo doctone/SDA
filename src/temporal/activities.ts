@@ -4,6 +4,9 @@ import { getSql } from "../lib/db";
 import { EXTRACTION_VERSION, decideEligibility, extractSkillMentions } from "../lib/extraction";
 import { findUnreadPostIds, getShownExtractionVersion } from "../lib/extraction-versions";
 import { checkHiringThread, fetchHn, HIRING_ACCOUNT, hnHtmlToPlainText, parseHiringAccountItemIds, type HnItem, type HnKind } from "../lib/hn";
+import { fetchGreenhouseBoard } from "../lib/greenhouse";
+import { GREENHOUSE_BOARDS } from "../lib/greenhouse-boards";
+import { saveBoardResponse } from "../lib/raw-boards";
 import {
   findSavedHiringAccountItemIds,
   hashText,
@@ -20,6 +23,7 @@ import {
   THREADS_TO_COLLECT,
   type CommentBatchInput,
   type CommentBatchResult,
+  type GreenhouseBoardInput,
   type RebuildCommentBatchInput,
   type ReadStoredPostsInput,
   type RunKey,
@@ -253,6 +257,24 @@ export async function rebuildCommentBatch({ threadId, commentIds }: RebuildComme
   for (const commentId of commentIds) {
     await buildComment(threadId, commentId);
     heartbeat();
+  }
+}
+
+export async function listGreenhouseBoards(): Promise<string[]> {
+  return GREENHOUSE_BOARDS.map(({ board }) => board);
+}
+
+export async function collectGreenhouseBoard({ board }: GreenhouseBoardInput): Promise<void> {
+  const response = await fetchGreenhouseBoard(board);
+  const { isSplit } = await saveBoardResponse(board, response);
+  if (response.status === 404) {
+    throw ApplicationFailure.nonRetryable(`Greenhouse has no board called ${board}`, "BoardNotFound");
+  }
+  if (response.status < 200 || response.status > 299) {
+    throw new Error(`Greenhouse returned ${response.status} for board ${board}`);
+  }
+  if (!isSplit) {
+    log.warn("board could not be split into jobs, so it was saved whole", { board });
   }
 }
 

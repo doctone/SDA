@@ -6,8 +6,9 @@ import { afterAll, afterEach, beforeAll, beforeEach, inject } from "vitest";
 import { z } from "zod";
 import { EXTRACTION_VERSION } from "../../src/lib/extraction";
 import type { HnItem } from "../../src/lib/hn";
-import { COLLECTION_SCHEDULE_ID } from "../../src/temporal/schedule";
+import { COLLECTION_SCHEDULE_ID, GREENHOUSE_SCHEDULE_ID } from "../../src/temporal/schedule";
 import { workflowIdForReading } from "../../src/temporal/shared";
+import { greenhouseRequests } from "./fake-greenhouse";
 import { runScript, startWorker, stop } from "./processes";
 
 const appUrl = inject("appUrl");
@@ -41,9 +42,25 @@ export const hn = {
   sent: async () => z.array(z.object({ path: z.string(), body: z.string() })).parse(await (await fetch(`${hnUrl}/__sent`)).json()),
 };
 
-/** Fires the weekly schedule now and waits for the collection it starts. */
-export async function runScheduledCollection(): Promise<"COMPLETED" | "FAILED"> {
-  const schedule = temporal.schedule.getHandle(COLLECTION_SCHEDULE_ID);
+async function controlGreenhouse(path: string, body?: unknown): Promise<void> {
+  const response = await fetch(`${inject("greenhouseUrl")}${path}`, { method: "POST", body: JSON.stringify(body ?? null) });
+  if (!response.ok) {
+    throw new Error(`fake Greenhouse ${path} returned ${response.status}: ${await response.text()}`);
+  }
+}
+
+export const greenhouse = {
+  publish: (board: string, body: string, status = 200) => controlGreenhouse("/__boards", { board, body, status }),
+  requests: async () => greenhouseRequests.parse(await (await fetch(`${inject("greenhouseUrl")}/__requests`)).json()),
+};
+
+export const runGreenhouseCollection = () => runSchedule(GREENHOUSE_SCHEDULE_ID);
+
+export const runScheduledCollection = () => runSchedule(COLLECTION_SCHEDULE_ID);
+
+/** Fires a weekly schedule now and waits for the collection it starts. */
+async function runSchedule(scheduleId: string): Promise<"COMPLETED" | "FAILED"> {
+  const schedule = temporal.schedule.getHandle(scheduleId);
   const known = new Set((await schedule.describe()).info.recentActions.map((action) => action.action.workflow.firstExecutionRunId));
   await schedule.trigger("ALLOW_ALL");
   const deadline = Date.now() + 50_000;
@@ -118,6 +135,7 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   await controlHn("/__reset");
+  await controlGreenhouse("/__reset");
   await terminateRunningWorkflows();
   await sql`truncate removals, raw_fetches, raw_responses, skill_mentions, comment_extractions, extraction_versions, comment_versions, comments, ingestion_runs, hiring_threads restart identity`;
   await sql`insert into extraction_versions (version) values (${EXTRACTION_VERSION})`;

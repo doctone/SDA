@@ -29,6 +29,11 @@ Three layers, each built only from the one before:
 - **Each source keeps its own trend.** Sources differ in who posts and how often, so
   adding their counts together would show a change of mix as a change in demand. Raw
   rows name their source, and shares are never pooled across sources.
+- **A response that lists many records is stored in parts.** Greenhouse sends a whole
+  board at once, so one edited job would otherwise store every job again. Each job's
+  exact text is kept once per version, and each distinct board keeps the order of its
+  jobs, the text around them and the hash of the full response. `raw_response_body(id)`
+  puts the original back together. A board that cannot be split is saved whole.
 
 ## Consequences
 
