@@ -1,11 +1,13 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { createServer } from "node:net";
 import path from "node:path";
+import type { Client } from "@temporalio/client";
 import { TestWorkflowEnvironment } from "@temporalio/testing";
 import postgres from "postgres";
 import type { TestProject } from "vitest/node";
 import { applyMigrations } from "../../scripts/db-migrations";
 import { startFakeHn } from "./fake-hn";
+import { COLLECTION_SCHEDULE_ID, GREENHOUSE_SCHEDULE_ID } from "../../src/temporal/schedule";
 import { startFakeGreenhouse } from "./fake-greenhouse";
 import { ROOT, startUntilReady, startWorker, stop } from "./processes";
 
@@ -58,6 +60,20 @@ function run(command: string, args: string[], env: NodeJS.ProcessEnv): Promise<v
   });
 }
 
+async function firstCollectionFinished(client: Client, scheduleId: string): Promise<void> {
+  const deadline = Date.now() + 60_000;
+  while (Date.now() < deadline) {
+    const [started] = (await client.schedule.getHandle(scheduleId).describe()).info.recentActions;
+    if (started) {
+      const { workflowId, firstExecutionRunId } = started.action.workflow;
+      await client.workflow.getHandle(workflowId, firstExecutionRunId).result();
+      return;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  throw new Error(`${scheduleId} did not start its first collection`);
+}
+
 const bin = (name: string) => path.join(ROOT, "node_modules", ".bin", name);
 
 export default async function setup(project: TestProject) {
@@ -102,6 +118,7 @@ export default async function setup(project: TestProject) {
       startWorker(appEnv),
       startUntilReady("next", bin("next"), ["start", "-H", "127.0.0.1", "-p", String(appPort)], appEnv, /Ready/i),
     ]);
+    await Promise.all([COLLECTION_SCHEDULE_ID, GREENHOUSE_SCHEDULE_ID].map((id) => firstCollectionFinished(temporal.client, id)));
   } catch (error) {
     await teardown();
     throw error;

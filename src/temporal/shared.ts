@@ -48,6 +48,8 @@ export function workflowIdForThread(threadId: number): string {
   return `ingest-thread-${threadId}`;
 }
 
+export const GREENHOUSE_BUILD_WORKFLOW_ID = "build-greenhouse-posts";
+
 export function workflowIdForReading(version: string): string {
   return `read-stored-posts-${version}`;
 }

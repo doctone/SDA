@@ -14,7 +14,7 @@ Three layers, each built only from the one before:
 | Layer | Holds | Tables |
 | --- | --- | --- |
 | Raw (bronze) | what the source sent, untouched | `raw_responses`, `raw_fetches` |
-| Clean (silver) | posts, tools and later jobs | `hiring_threads`, `comments`, `skill_mentions`, `comment_extractions` |
+| Clean (silver) | posts, tools and later jobs | `posts`, `greenhouse_jobs`, `post_extractions`, `hiring_threads`, `comments`, `skill_mentions`, `comment_extractions` |
 | Shown (gold) | the monthly shares the site reads | worked out from clean when a page loads |
 
 - **Raw is saved before it is read.** Each distinct body is kept once, as text, and
@@ -34,9 +34,14 @@ Three layers, each built only from the one before:
   exact text is kept once per version, and each distinct board keeps the order of its
   jobs, the text around them and the hash of the full response. `raw_response_body(id)`
   puts the original back together. A board that cannot be split is saved whole.
+- **Posts from every source share one shape.** `posts` holds the company, title, text,
+  location, link and when we saw it. What only one source has stays beside it: threads
+  and eligibility in `comments`, board, UK and tech in `greenhouse_jobs`.
 
 ## Consequences
 
+- `comments` still holds its own copy of the text, because the home and skill pages read
+  it. It can be dropped in a later release, once they read `posts`.
 - `comment_versions` stays. It holds text from before raw storage that HN no longer
   has, so it no longer depends on `comments` and survives emptying the clean layer.
 - `ingestion_runs` is a log of what was collected. It cannot be rebuilt from raw, and

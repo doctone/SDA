@@ -1,11 +1,23 @@
 import { z } from "zod";
 import { readEnv } from "./env";
+import { decodeHtmlEntities } from "./hn";
 
 const USER_AGENT = "sda-skill-trends/1.0 (weekly job board reader)";
 const FETCH_TIMEOUT_MS = 60_000;
 const JOBS_START = /^\s*\{\s*"jobs"\s*:\s*\[/;
 
 const boardSchema = z.object({ jobs: z.array(z.object({ id: z.number().int() })) });
+
+const jobSchema = z.object({
+  title: z.string(),
+  absolute_url: z.url({ protocol: /^https?$/ }),
+  content: z.string().default(""),
+  location: z.object({ name: z.string().nullish() }).nullish(),
+  departments: z.array(z.object({ name: z.string() })).default([]),
+  offices: z.array(z.object({ name: z.string(), location: z.string().nullish() })).default([]),
+});
+
+export type GreenhouseJob = z.infer<typeof jobSchema>;
 
 export type GreenhouseResponse = { url: string; status: number; body: string };
 
@@ -33,6 +45,20 @@ function parseBoard(body: string): z.infer<typeof boardSchema> | null {
   } catch {
     return null;
   }
+}
+
+export function parseGreenhouseJob(body: string): GreenhouseJob | null {
+  return jobSchema.safeParse(JSON.parse(body)).data ?? null;
+}
+
+export function greenhouseHtmlToPlainText(content: string): string {
+  const html = decodeHtmlEntities(content);
+  const withBreaks = html.replace(/<\/?(?:p|div|li|ul|ol|h[1-6]|br|tr|table|section)\b[^>]*>/gi, "\n");
+  return decodeHtmlEntities(withBreaks.replace(/<[^>]+>/g, ""))
+    .split("\n")
+    .map((line) => line.replace(/\s+/g, " ").trim())
+    .filter((line) => line.length > 0)
+    .join("\n");
 }
 
 function sliceArray(body: string, start: number): { slices: string[]; end: number } {

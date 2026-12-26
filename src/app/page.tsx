@@ -11,6 +11,11 @@ export default function Home({ searchParams }: PageProps<"/">) {
   return (
     <main className="mx-auto w-full max-w-6xl px-4 py-10 sm:px-6">
       <h1 className="title">Skills in demand</h1>
+      <p className="mt-4 text-sm">
+        <Link href="/compare" className="link">
+          Compare with UK jobs on Greenhouse
+        </Link>
+      </p>
       <Suspense fallback={<p className="mt-4 text-sm text-muted">Loading trends…</p>}>
         <Trends searchParams={searchParams} />
       </Suspense>

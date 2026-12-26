@@ -31,7 +31,9 @@ start the `rebuildCleanLayer` workflow, which takes no input, from the Temporal 
 `hn-ingestion` task queue.
 
 A second schedule, `collect-greenhouse-boards`, saves the open jobs of the companies in
-`src/lib/greenhouse-boards.ts` on Tuesdays at 06:00 UTC. They are stored and not shown yet.
+`src/lib/greenhouse-boards.ts` on Tuesdays at 06:00 UTC. `/compare` shows each skill's share of UK tech jobs there beside
+its share of HN posts. Which jobs count is decided in `src/lib/listing-rules.ts`; after
+changing it, start the `buildSavedGreenhouseBoards` workflow to apply it to saved jobs.
 
 To remove one post, or everything from one author, and stop it being collected again:
 
