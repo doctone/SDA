@@ -25,6 +25,9 @@ When the skill patterns change, bump `EXTRACTION_VERSION` in `src/lib/extraction
 On its next start the worker reads the stored posts again, without going back to HN.
 Pages keep the old figures until every post has been read.
 
+Each skill in `src/lib/skills.ts` has one type and any number of groups. Narrow the home
+page with either, for example `/?type=database` or `/?group=data-pipelines`.
+
 | Service | URL |
 | --- | --- |
 | Web app | http://localhost:3000 |

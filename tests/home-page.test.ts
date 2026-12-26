@@ -17,6 +17,17 @@ function yearOfThreads() {
   }).flat();
 }
 
+function yearOfDatabasesAndLanguages() {
+  return Array.from({ length: 12 }, (_, index) => {
+    const isRecent = index >= 6;
+    const [rising, falling] = isRecent ? [5, 2] : [2, 5];
+    const texts = Array.from({ length: 10 }, (_, post) =>
+      [post < rising && "Python, Postgres, Snowflake.", post < falling && "Java, MySQL, Kafka.", post < 4 && "Redis.", "Join us."].filter(Boolean).join(" "),
+    );
+    return monthlyThread(index === 0 ? 2025 : 2026, ((index + 11) % 12) + 1, texts);
+  }).flat();
+}
+
 async function readTable(page: Page): Promise<string[][]> {
   const table = page.getByRole("table", { name: "Skills by share of posts" });
   await table.waitFor();
@@ -55,6 +66,60 @@ describe("home page", () => {
 
     await page.getByRole("table").getByRole("link", { name: "Python" }).click();
     await page.waitForURL("/skills/python");
+  });
+
+  it("narrows every list to databases", async () => {
+    await hn.publish(...yearOfDatabasesAndLanguages());
+    await runScheduledCollection();
+
+    const page = await openPage("/?type=database");
+
+    expect(await readTable(page)).toEqual([
+      ["1", "Postgres", "50%", "▲ +30.0"],
+      ["2", "Snowflake", "50%", "▲ +30.0"],
+      ["3", "Redis", "40%", "0.0"],
+      ["4", "MySQL", "20%", "▼ −30.0"],
+    ]);
+    expect(await readMovers(page, "Rising")).toEqual(["Postgres ▲ +30.0 pts", "Snowflake ▲ +30.0 pts"]);
+    expect(await readMovers(page, "Falling")).toEqual(["MySQL ▼ −30.0 pts"]);
+
+    await page.getByRole("link", { name: "Show all skills" }).click();
+    await page.waitForURL("/");
+    await page.getByRole("table").getByRole("link", { name: "Python" }).waitFor();
+  });
+
+  it("narrows every list to one group", async () => {
+    await hn.publish(...yearOfDatabasesAndLanguages());
+    await runScheduledCollection();
+
+    const page = await openPage("/?group=data-pipelines");
+
+    expect((await readTable(page)).map(([, skill]) => skill)).toEqual(["Snowflake", "Kafka"]);
+    expect(await readMovers(page, "Rising")).toEqual(["Snowflake ▲ +30.0 pts"]);
+    expect(await readMovers(page, "Falling")).toEqual(["Kafka ▼ −30.0 pts"]);
+  });
+
+  it("shows every skill for an unknown type or group", async () => {
+    await hn.publish(...yearOfDatabasesAndLanguages());
+    await runScheduledCollection();
+    const page = await openPage("/");
+    const everySkill = await readTable(page);
+    expect(everySkill).toHaveLength(7);
+
+    for (const query of ["type=cobol", "group=cobol", "type=database&type=language"]) {
+      await page.goto(`/?${query}`);
+      expect(await readTable(page)).toEqual(everySkill);
+      expect(await page.getByRole("link", { name: "Show all skills" }).count()).toBe(0);
+    }
+  });
+
+  it("says so when no post mentions a skill of the chosen type", async () => {
+    await hn.publish(...monthlyThread(2026, 11, ["Python."]));
+    await runScheduledCollection();
+
+    const page = await openPage("/?type=cloud");
+
+    await page.getByText("No posts mention these skills in the months collected so far.").waitFor();
   });
 
   it("holds back changes until there are enough months to compare", async () => {

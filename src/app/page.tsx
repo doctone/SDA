@@ -4,21 +4,23 @@ import { Suspense } from "react";
 import { SkillChange } from "@/components/skill-change";
 import { TrendLine } from "@/components/trend-line";
 import { formatMonth, formatShare } from "@/lib/format";
+import { describeSkillFilter, filterSkills, parseSkillFilter } from "@/lib/skill-filter";
 import { COMPARED_MONTHS, findMovers, getSkillTrends, MIN_POSTS_FOR_MOVERS, type SkillTrend } from "@/lib/skill-trends";
 
-export default function Home() {
+export default function Home({ searchParams }: PageProps<"/">) {
   return (
     <main className="mx-auto w-full max-w-6xl px-4 py-10 sm:px-6">
       <h1 className="title">Skills in demand</h1>
       <Suspense fallback={<p className="mt-4 text-sm text-muted">Loading trends…</p>}>
-        <Trends />
+        <Trends searchParams={searchParams} />
       </Suspense>
     </main>
   );
 }
 
-async function Trends() {
+async function Trends({ searchParams }: Pick<PageProps<"/">, "searchParams">) {
   await connection();
+  const filter = parseSkillFilter(await searchParams);
   const trends = await getSkillTrends();
   if (trends === null) {
     return (
@@ -28,15 +30,31 @@ async function Trends() {
       </div>
     );
   }
-  const { months, latestPostings, skills } = trends;
+  const { months, latestPostings } = trends;
+  const skills = filterSkills(trends.skills, filter);
+  const filterLabel = describeSkillFilter(filter);
   const latestMonth = formatMonth(months[months.length - 1]);
   return (
     <>
       <p className="mt-3 max-w-2xl text-sm text-muted">
         {`The share of Hacker News job posts that mention each skill. Latest: ${latestMonth}, ${latestPostings} posts.`}
       </p>
-      <MoversPanel skills={skills} />
-      <SkillTable skills={skills} latestMonth={latestMonth} />
+      {filterLabel !== null && (
+        <p className="mt-3 text-sm">
+          Showing: <strong>{filterLabel}</strong>.{" "}
+          <Link href="/" className="link">
+            Show all skills
+          </Link>
+        </p>
+      )}
+      {skills.length === 0 ? (
+        <p className="card-empty mt-8 p-6 text-sm text-muted">No posts mention these skills in the months collected so far.</p>
+      ) : (
+        <>
+          <MoversPanel skills={skills} />
+          <SkillTable skills={skills} latestMonth={latestMonth} />
+        </>
+      )}
       <Method />
     </>
   );
