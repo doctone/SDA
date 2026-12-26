@@ -38,6 +38,11 @@ Confirm a worker is polling `hn-ingestion-production` in Temporal Cloud.
 The worker allows activities 20 seconds to finish on shutdown, within Render's
 30-second termination window. Temporal retries unfinished work.
 
+To remove a post or an author from production, open a shell on the Render worker and run
+`node build/worker/scripts/remove-posts.js` with `--post <HN item ID>` or
+`--author <HN username>`. To rebuild posts from saved responses, start the
+`rebuildCleanLayer` workflow on `hn-ingestion-production` in Temporal Cloud.
+
 ## Vercel
 
 Use the repository root, the Next.js preset, and Node.js 24.x. Install with

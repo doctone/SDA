@@ -8,7 +8,7 @@ import { EXTRACTION_VERSION } from "../../src/lib/extraction";
 import type { HnItem } from "../../src/lib/hn";
 import { COLLECTION_SCHEDULE_ID } from "../../src/temporal/schedule";
 import { workflowIdForReading } from "../../src/temporal/shared";
-import { startWorker, stop } from "./processes";
+import { runScript, startWorker, stop } from "./processes";
 
 const appUrl = inject("appUrl");
 const hnUrl = inject("hnUrl");
@@ -32,10 +32,13 @@ async function controlHn(path: string, body?: unknown): Promise<void> {
 }
 
 export const hn = {
-  publish: (...items: HnItem[]) => controlHn("/__items", items),
+  publish: (...items: Array<HnItem & Record<string, unknown>>) => controlHn("/__items", items),
   hold: (...ids: number[]) => controlHn("/__hold", { ids }),
+  publishRaw: (id: number, body: string) => controlHn("/__raw", { id, body }),
+  refuse: () => controlHn("/__refuse"),
   release: () => controlHn("/__release"),
   requests: async () => z.array(z.string()).parse(await (await fetch(`${hnUrl}/__requests`)).json()),
+  sent: async () => z.array(z.object({ path: z.string(), body: z.string() })).parse(await (await fetch(`${hnUrl}/__sent`)).json()),
 };
 
 /** Fires the weekly schedule now and waits for the collection it starts. */
@@ -61,6 +64,17 @@ export async function readStoredPosts(): Promise<void> {
     taskQueue: inject("workerEnv").TEMPORAL_TASK_QUEUE,
     args: [{ version: EXTRACTION_VERSION }],
   });
+}
+
+export async function rebuildCleanLayer(): Promise<void> {
+  await temporal.workflow.execute("rebuildCleanLayer", {
+    workflowId: "rebuild-clean-layer",
+    taskQueue: inject("workerEnv").TEMPORAL_TASK_QUEUE,
+  });
+}
+
+export function removePosts(...args: string[]): Promise<string> {
+  return runScript("remove-posts", args, { ...process.env, ...inject("workerEnv") });
 }
 
 export async function startNewWorker(): Promise<void> {
@@ -105,7 +119,7 @@ beforeAll(async () => {
 beforeEach(async () => {
   await controlHn("/__reset");
   await terminateRunningWorkflows();
-  await sql`truncate skill_mentions, comment_extractions, extraction_versions, comment_versions, comments, ingestion_runs, hiring_threads restart identity`;
+  await sql`truncate removals, raw_fetches, raw_responses, skill_mentions, comment_extractions, extraction_versions, comment_versions, comments, ingestion_runs, hiring_threads restart identity`;
   await sql`insert into extraction_versions (version) values (${EXTRACTION_VERSION})`;
 });
 

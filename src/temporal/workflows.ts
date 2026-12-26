@@ -11,6 +11,9 @@ const {
   recordRunFailed,
   readStoredPostBatch,
   finishExtractionVersion,
+  findSavedThreads,
+  rebuildThread,
+  rebuildCommentBatch,
 } = proxyActivities<typeof activities>({
   startToCloseTimeout: "5 minutes",
   heartbeatTimeout: "1 minute",
@@ -58,6 +61,15 @@ export async function readStoredPosts({ version }: ReadStoredPostsInput): Promis
     ({ processed } = await readStoredPostBatch({ version }));
   } while (processed > 0);
   await finishExtractionVersion({ version });
+}
+
+export async function rebuildCleanLayer(): Promise<void> {
+  for (const threadId of await findSavedThreads()) {
+    const commentIds = await rebuildThread({ threadId });
+    for (let start = 0; start < commentIds.length; start += COMMENT_BATCH_SIZE) {
+      await rebuildCommentBatch({ threadId, commentIds: commentIds.slice(start, start + COMMENT_BATCH_SIZE) });
+    }
+  }
 }
 
 function describeFailure(error: unknown): string {

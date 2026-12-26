@@ -1,5 +1,6 @@
-import { spawn, type ChildProcess } from "node:child_process";
+import { execFile, spawn, type ChildProcess } from "node:child_process";
 import path from "node:path";
+import { promisify } from "node:util";
 
 export const ROOT = path.resolve(__dirname, "../..");
 
@@ -41,4 +42,9 @@ export function stop(child: ChildProcess | undefined): Promise<void> {
 
 export function startWorker(env: NodeJS.ProcessEnv): Promise<ChildProcess> {
   return startUntilReady("worker", process.execPath, ["build/worker/src/temporal/worker.js"], env, /worker listening/);
+}
+
+export async function runScript(name: string, args: string[], env: NodeJS.ProcessEnv): Promise<string> {
+  const { stdout } = await promisify(execFile)(process.execPath, [`build/worker/scripts/${name}.js`, ...args], { cwd: ROOT, env });
+  return stdout.trim();
 }
