@@ -20,6 +20,11 @@ const {
   retry: { maximumAttempts: 8 },
 });
 
+const { listGreenhouseBoards, collectGreenhouseBoard } = proxyActivities<typeof activities>({
+  startToCloseTimeout: "3 minutes",
+  retry: { maximumAttempts: 4 },
+});
+
 /** Started by the weekly schedule. Threads run one at a time to go easy on the HN API. */
 export async function collectHiringThreads(): Promise<void> {
   const failed: number[] = [];
@@ -33,6 +38,21 @@ export async function collectHiringThreads(): Promise<void> {
   }
   if (failed.length > 0) {
     throw ApplicationFailure.nonRetryable(`Could not ingest threads: ${failed.join(", ")}`);
+  }
+}
+
+export async function collectGreenhouseBoards(): Promise<void> {
+  const failed: string[] = [];
+  for (const board of await listGreenhouseBoards()) {
+    try {
+      await collectGreenhouseBoard({ board });
+    } catch (error) {
+      log.error("board collection failed", { board, error });
+      failed.push(board);
+    }
+  }
+  if (failed.length > 0) {
+    throw ApplicationFailure.nonRetryable(`Could not collect boards: ${failed.join(", ")}`);
   }
 }
 

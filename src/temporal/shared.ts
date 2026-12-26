@@ -32,6 +32,10 @@ export type ReadStoredPostsInput = {
   version: string;
 };
 
+export type GreenhouseBoardInput = {
+  board: string;
+};
+
 export const COMMENT_BATCH_SIZE = 25;
 
 /** Hiring threads are monthly, so this is also the number of months collected. */

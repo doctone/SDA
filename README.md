@@ -30,6 +30,9 @@ Every HN response is saved as received, and posts are built from the saved copy:
 start the `rebuildCleanLayer` workflow, which takes no input, from the Temporal UI on the
 `hn-ingestion` task queue.
 
+A second schedule, `collect-greenhouse-boards`, saves the open jobs of the companies in
+`src/lib/greenhouse-boards.ts` on Tuesdays at 06:00 UTC. They are stored and not shown yet.
+
 To remove one post, or everything from one author, and stop it being collected again:
 
 ```sh
