@@ -1,70 +1,62 @@
 import type { TransactionSql } from "postgres";
 import { getSql } from "./db";
 import { EXTRACTION_VERSION } from "./extraction";
-import { greenhouseHtmlToPlainText, parseGreenhouseJob } from "./greenhouse";
-import { GREENHOUSE_BOARDS } from "./greenhouse-boards";
-import { decideUkLocation, isTechJob } from "./listing-rules";
+import type { JobBoardSystem } from "./job-boards";
+import { isTechJob } from "./listing-rules";
 import { inBatches, storePostMentions, storePosts, type Post } from "./posts";
 import { withStorageLock } from "./raw-responses";
 
-const SOURCE = "greenhouse";
-
 type SavedJob = { sourceId: string; body: string; firstSeenAt: Date; lastSeenAt: Date };
 
-async function readSavedJobs(tx: TransactionSql, board: string): Promise<SavedJob[]> {
+async function readSavedJobs(tx: TransactionSql, source: string, board: string): Promise<SavedJob[]> {
   return tx<SavedJob[]>`
     select distinct on (source_id)
       source_id as "sourceId", body, last_seen_at as "lastSeenAt",
       min(first_seen_at) over (partition by source_id) as "firstSeenAt"
     from raw_responses
-    where source = ${SOURCE} and kind = 'job' and source_id like ${`${board}/%`}
+    where source = ${source} and kind = 'job' and starts_with(source_id, ${`${board}/`})
     order by source_id, last_seen_at desc, id desc
   `;
 }
 
-async function findReadTexts(tx: TransactionSql, board: string): Promise<Map<string, string>> {
+async function findReadTexts(tx: TransactionSql, source: string, board: string): Promise<Map<string, string>> {
   const rows = await tx<{ sourceId: string; text: string }[]>`
     select p.source_id as "sourceId", p.text
     from posts p
     join post_extractions e on e.post_id = p.id and e.extraction_version = ${EXTRACTION_VERSION}
-    where p.source = ${SOURCE} and p.source_id like ${`${board}/%`}
+    where p.source = ${source} and starts_with(p.source_id, ${`${board}/`})
   `;
   return new Map(rows.map(({ sourceId, text }) => [sourceId, text]));
 }
 
-export async function buildGreenhousePosts(board: string): Promise<{ unreadable: string[] }> {
-  const boardName = GREENHOUSE_BOARDS.find((candidate) => candidate.board === board)?.name ?? board;
+export async function buildBoardPosts({ source, boards, readListing }: JobBoardSystem, board: string): Promise<{ unreadable: string[] }> {
+  const company = boards.find((candidate) => candidate.board === board)?.name ?? board;
   return withStorageLock(async (tx) => {
     const unreadable: string[] = [];
     const built: { post: Post; details: { in_uk: string; is_tech: boolean } }[] = [];
-    for (const { sourceId, body, firstSeenAt, lastSeenAt } of await readSavedJobs(tx, board)) {
-      const job = parseGreenhouseJob(body);
-      if (job === null) {
+    for (const { sourceId, body, firstSeenAt, lastSeenAt } of await readSavedJobs(tx, source, board)) {
+      const listing = readListing(body);
+      if (listing === null) {
         unreadable.push(sourceId);
         continue;
       }
-      const location = job.location?.name?.trim() ?? "";
-      const offices = job.offices.map((office) => [office.name, office.location].filter(Boolean).join(", "));
       built.push({
         post: {
-          source: SOURCE,
+          source,
           sourceId,
-          company: boardName,
-          title: job.title.trim(),
-          text: greenhouseHtmlToPlainText(job.content),
-          location: location === "" ? null : location,
-          link: job.absolute_url,
-          postedAt: job.first_published ? new Date(job.first_published) : firstSeenAt,
+          company,
+          title: listing.title.trim(),
+          text: listing.text,
+          location: listing.location === "" ? null : listing.location,
+          link: listing.link,
+          postedAt: listing.postedAt ?? firstSeenAt,
           firstSeenAt,
           lastSeenAt,
         },
-        details: {
-          in_uk: decideUkLocation(location, offices),
-          is_tech: isTechJob(job.title, job.departments.map((department) => department.name)),
-        },
+        details: { in_uk: listing.inUk, is_tech: isTechJob(listing.title, listing.departments) },
       });
     }
-    const readTexts = await findReadTexts(tx, board);
+    const readTexts = await findReadTexts(tx, source, board);
     const ids = await storePosts(tx, built.map(({ post }) => post));
     const stored = built.flatMap(({ post, details }) => {
       const id = ids.get(post.sourceId);
@@ -72,7 +64,7 @@ export async function buildGreenhousePosts(board: string): Promise<{ unreadable:
     });
     for (const batch of inBatches(stored)) {
       await tx`
-        insert into greenhouse_jobs ${tx(batch.map(({ id, details }) => ({ post_id: id, board, ...details })))}
+        insert into board_jobs ${tx(batch.map(({ id, details }) => ({ post_id: id, board, ...details })))}
         on conflict (post_id) do update set in_uk = excluded.in_uk, is_tech = excluded.is_tech
       `;
     }
@@ -82,22 +74,22 @@ export async function buildGreenhousePosts(board: string): Promise<{ unreadable:
   });
 }
 
-export async function findUnbuiltBoards(): Promise<string[]> {
+export async function findUnbuiltBoards(source: string): Promise<string[]> {
   const sql = getSql();
   const rows = await sql<{ board: string }[]>`
     select distinct r.source_id as board
     from raw_responses r
-    where r.source = ${SOURCE} and r.kind = 'board' and cardinality(r.part_ids) > 0
-      and not exists (select 1 from greenhouse_jobs j where j.board = r.source_id)
+    where r.source = ${source} and r.kind = 'board' and cardinality(r.part_ids) > 0
+      and not exists (select 1 from board_jobs j join posts p on p.id = j.post_id where p.source = r.source and j.board = r.source_id)
     order by board
   `;
   return rows.map(({ board }) => board);
 }
 
-export async function findSavedBoards(): Promise<string[]> {
+export async function findSavedBoards(source: string): Promise<string[]> {
   const sql = getSql();
   const rows = await sql<{ board: string }[]>`
-    select distinct source_id as board from raw_responses where source = ${SOURCE} and kind = 'board' order by board
+    select distinct source_id as board from raw_responses where source = ${source} and kind = 'board' order by board
   `;
   return rows.map(({ board }) => board);
 }

@@ -13,13 +13,21 @@ Date: 2026-12-27. Status: accepted. Replaces "each source keeps its own trend" i
   thread's month. A job board listing counts in every month we saw it open. A new source
   is added as described in [ADR 5](0005-one-shape-for-every-source.md), and the pages do not
   change.
-- **A new source must not look like a change in demand.** Change, rising and falling use
-  only sources with at least 3 months in both halves. A trend line breaks where the mix
-  of sources changes. A new month is shown once every source from the month before has
-  reported it.
+- **A new place must not look like a change in demand.** A place is Hacker News, or one
+  company on a job board. Change, rising and falling use only places read for at least 3
+  months in both halves. A company that joins or that we stop reading still counts in the
+  share for each month we read it.
+- **A company is matched by name, across job boards.** One that moves from Greenhouse to
+  Ashby stays the same place. It counts as read from the first to the last month we saw any
+  of its jobs, including those outside the UK, so having no UK tech jobs for a while does
+  not make it look new.
+- **A trend line breaks where it helps the reader:** where the mix of sources changes, or
+  where companies that joined or left hold at least 10% of a month's posts. Breaking it for
+  every small company would leave no line to read.
+- **A new month is shown once every source from the month before has reported it.**
 
 ## Consequences
 
-- The latest share moves when a source is added, because it covers more posts.
-- Larger sources weigh more. Greenhouse lists more jobs than HN has posts in a month.
-- A new source affects change only after it has enough months.
+- The latest share moves when a source or company is added, because it covers more posts.
+- Larger sources weigh more. Job boards list more jobs than HN has posts in a month.
+- A new source or company affects change only after it has enough months.

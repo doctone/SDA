@@ -107,4 +107,27 @@ test("moves HN posts already held into the shared shape, with their mentions", a
   expect(await sql`select extraction_version as version from post_extractions`).toEqual([{ version: "v1" }]);
 });
 
+test("keeps the previous release's job board table readable and writable while it is replaced", async () => {
+  await applyMigrations(sql);
+  await sql`
+    insert into posts (id, source, source_id, company, title, text, link, posted_at, first_seen_at, last_seen_at)
+    select id, source, id::text, 'Acme', 'Engineer', 'Python', 'https://example.com', now(), now(), now()
+    from (values (1, 'greenhouse'), (2, 'ashby')) as listed (id, source)
+  `;
+  await sql`insert into board_jobs (post_id, board, in_uk, is_tech) values (2, 'acme', 'yes', true)`;
+  const saveAsPreviousRelease = (inUk: string) => sql`
+    insert into greenhouse_jobs (post_id, board, in_uk, is_tech) values (1, 'acme', ${inUk}, true)
+    on conflict (post_id) do update set in_uk = excluded.in_uk, is_tech = excluded.is_tech
+  `;
+
+  await saveAsPreviousRelease("no");
+  await saveAsPreviousRelease("yes");
+
+  expect(await sql`select post_id::integer as id, in_uk as "inUk" from greenhouse_jobs`).toEqual([{ id: 1, inUk: "yes" }]);
+  expect(await sql`select post_id::integer as id, in_uk as "inUk" from board_jobs order by post_id`).toEqual([
+    { id: 1, inUk: "yes" },
+    { id: 2, inUk: "yes" },
+  ]);
+});
+
 afterAll(() => sql.end());

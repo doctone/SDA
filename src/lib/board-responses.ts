@@ -1,16 +1,15 @@
 import type { TransactionSql } from "postgres";
-import { greenhouseJobUrl, splitBoard, type BoardJob, type GreenhouseResponse } from "./greenhouse";
+import { splitBoard, type BoardJob, type BoardResponse, type JobBoardSystem } from "./job-boards";
 import { hashText, saveRawResponse, withStorageLock } from "./raw-responses";
 
-const SOURCE = "greenhouse";
 const JOBS_PER_INSERT = 200;
 
-async function saveJobs(tx: TransactionSql, board: string, jobs: BoardJob[]): Promise<string[]> {
+async function saveJobs(tx: TransactionSql, { source, jobUrl }: JobBoardSystem, board: string, jobs: BoardJob[]): Promise<string[]> {
   const rows = jobs.map(({ id, body }) => ({
-    source: SOURCE,
+    source,
     kind: "job",
     source_id: `${board}/${id}`,
-    url: greenhouseJobUrl(board, id),
+    url: jobUrl(board, id),
     body,
     body_hash: hashText(body),
   }));
@@ -28,11 +27,11 @@ async function saveJobs(tx: TransactionSql, board: string, jobs: BoardJob[]): Pr
   return rows.flatMap((row) => ids.get(keyOf(row)) ?? []);
 }
 
-export async function saveBoardResponse(board: string, response: GreenhouseResponse): Promise<{ isSplit: boolean }> {
+export async function saveBoardResponse(system: JobBoardSystem, board: string, response: BoardResponse): Promise<{ isSplit: boolean }> {
   const split = response.status >= 200 && response.status <= 299 ? splitBoard(response.body) : null;
   await withStorageLock(async (tx) => {
-    const parts = split === null ? null : { frame: split.frame, partIds: await saveJobs(tx, board, split.jobs), partsOffset: split.jobsOffset };
-    await saveRawResponse(tx, { source: SOURCE, kind: "board", sourceId: board }, response, parts);
+    const parts = split === null ? null : { frame: split.frame, partIds: await saveJobs(tx, system, board, split.jobs), partsOffset: split.jobsOffset };
+    await saveRawResponse(tx, { source: system.source, kind: "board", sourceId: board }, response, parts);
   });
   return { isSplit: split !== null };
 }

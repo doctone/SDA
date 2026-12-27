@@ -3,7 +3,7 @@ import path from "node:path";
 import { Worker } from "@temporalio/worker";
 import { expect, inject, it } from "vitest";
 import { GREENHOUSE_BOARDS } from "../src/lib/greenhouse-boards";
-import { greenhouseBoard } from "./support/greenhouse-fixtures";
+import { greenhouseBoard } from "./support/job-board-fixtures";
 import { greenhouse, hn, runWorkflow, sql } from "./support/harness";
 import { monthlyThread } from "./support/hn-fixtures";
 

@@ -31,3 +31,5 @@ for Hacker News and once for the pages.
   with the `patched` check in `rebuildCleanLayer`.
 - Settled Hacker News threads are no longer requested at all. Before, each collection asked
   for the thread itself again, though not its posts.
+- `greenhouse_jobs` is now a view of `board_jobs`, which holds jobs from every job board. The
+  previous release reads and writes the view during a deploy. Drop it in a later release.

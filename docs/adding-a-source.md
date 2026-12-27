@@ -7,8 +7,8 @@ again and counting all go through it. The reasoning is in
 
 ## Steps
 
-1. Write `src/sources/<name>.ts`, exporting a `Source`. `greenhouse.ts` is the simpler
-   example. `hn.ts` shows a source whose parts list items that each need a request.
+1. Write `src/sources/<name>.ts`, exporting a `Source`. A hiring system that
+   lists a company's open jobs only needs `createJobBoardSource`, as in `ashby.ts`. `hn.ts` shows a source whose parts list items that each need a request.
 2. Add it to `SOURCES` in `src/sources/index.ts`.
 3. If it needs a table for details only it has, add a migration in `db/migrations/`. Many
    sources need none.
@@ -31,12 +31,22 @@ On its next start the worker creates the schedule and runs the first collection.
 | `items` | Optional. How to collect and rebuild items in batches, and what to record when a part finishes. Each part then runs as its own workflow. |
 | `findUnreadPosts`, `readPostsAgain` | Posts not yet read with the current `EXTRACTION_VERSION`. Use `findUnreadPostsFrom` and `readPostsAsStored` unless the source has rules to apply again. |
 | `countedPosts` | SQL that selects `post_id` and `month` (`YYYY-MM`), with one row for each month a post counts in. |
+| `comparesCompanies` | Optional. Set it when each company is read separately, so one that joins or leaves is kept out of change until it has enough months. |
 
 Throw `PermanentSourceError` when trying again would not help, such as a board that does not
 exist. Any other error is tried again. The shared helpers are in `src/lib/raw-responses.ts`
 (saving and reading responses) and `src/lib/posts.ts` (storing posts and their skills).
 
-Rules that belong to one source stay with it. Greenhouse's UK and tech rules are an example.
+Rules that belong to one source stay with it. Every job board shares the UK and tech rules in
+`src/lib/listing-rules.ts`.
+
+## Adding or dropping a company
+
+Add it to the list for its hiring system: `greenhouse-boards.ts`, `ashby-boards.ts` or
+`lever-boards.ts` in `src/lib`. If it has boards on two systems, list only the one in use.
+
+To stop reading a company, set `stoppedOn` and keep the entry, so its saved jobs keep their
+name. If it moved to another system, add it there under exactly the same name.
 
 ## History
 

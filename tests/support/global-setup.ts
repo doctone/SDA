@@ -6,14 +6,14 @@ import type { TestProject } from "vitest/node";
 import { applyMigrations } from "../../scripts/db-migrations";
 import { startFakeHn } from "./fake-hn";
 import { SOURCES } from "../../src/sources";
-import { startFakeGreenhouse } from "./fake-greenhouse";
+import { startFakeJobBoards } from "./fake-job-boards";
 import { bin, firstCollectionFinished, freePort, ROOT, run, startWeb, startWorker, stop } from "./processes";
 
 declare module "vitest" {
   export interface ProvidedContext {
     appUrl: string;
     hnUrl: string;
-    greenhouseUrl: string;
+    jobBoardsUrl: string;
     databaseUrl: string;
     temporalAddress: string;
     workerEnv: Record<string, string>;
@@ -39,10 +39,10 @@ async function createTestDatabase(): Promise<string> {
 }
 
 export default async function setup(project: TestProject) {
-  const [databaseUrl, hn, greenhouse, temporal, appPort] = await Promise.all([
+  const [databaseUrl, hn, jobBoards, temporal, appPort] = await Promise.all([
     createTestDatabase(),
     startFakeHn(),
-    startFakeGreenhouse(),
+    startFakeJobBoards(),
     TestWorkflowEnvironment.createLocal(),
     freePort(),
   ]);
@@ -54,7 +54,10 @@ export default async function setup(project: TestProject) {
     TEMPORAL_TASK_QUEUE: TASK_QUEUE,
     TEMPORAL_WORKFLOW_BUNDLE: path.join(ROOT, "build/worker/workflow-bundle.js"),
     HN_API_URL: hn.url,
-    GREENHOUSE_API_URL: `${greenhouse.url}/v1/boards`,
+    GREENHOUSE_API_URL: `${jobBoards.url}/greenhouse`,
+    ASHBY_API_URL: `${jobBoards.url}/ashby`,
+    LEVER_API_URL: `${jobBoards.url}/lever`,
+    LEVER_CRAWL_DELAY_MS: "0",
   };
   const appEnv: NodeJS.ProcessEnv = {
     ...process.env,
@@ -68,7 +71,7 @@ export default async function setup(project: TestProject) {
   let app: ChildProcess | undefined;
   const teardown = async () => {
     await Promise.all([stop(app), stop(worker)]);
-    await Promise.all([hn.close(), greenhouse.close(), temporal.teardown()]);
+    await Promise.all([hn.close(), jobBoards.close(), temporal.teardown()]);
   };
 
   try {
@@ -88,7 +91,7 @@ export default async function setup(project: TestProject) {
 
   project.provide("appUrl", `http://127.0.0.1:${appPort}`);
   project.provide("hnUrl", hn.url);
-  project.provide("greenhouseUrl", greenhouse.url);
+  project.provide("jobBoardsUrl", jobBoards.url);
   project.provide("databaseUrl", databaseUrl);
   project.provide("temporalAddress", temporal.address);
   project.provide("workerEnv", workerEnv);

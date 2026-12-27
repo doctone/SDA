@@ -1,10 +1,11 @@
 import type { Page } from "playwright";
 import { expect, it } from "vitest";
+import { ASHBY_BOARDS } from "../src/lib/ashby-boards";
 import { GREENHOUSE_BOARDS } from "../src/lib/greenhouse-boards";
 import { formatMonth } from "../src/lib/format";
 import { decideUkLocation, isTechJob } from "../src/lib/listing-rules";
-import { greenhouseBoard, type FixtureJob } from "./support/greenhouse-fixtures";
-import { buildFinished, greenhouse, hn, openPage, readStoredPosts, rebuildCleanLayer, removePosts, runGreenhouseCollection, runScheduledCollection, sql, startNewWorker } from "./support/harness";
+import { ashbyBoard, greenhouseBoard, type FixtureJob } from "./support/job-board-fixtures";
+import { ashby, buildFinished, greenhouse, hn, openPage, readStoredPosts, rebuildCleanLayer, removePosts, runAshbyCollection, runGreenhouseCollection, runScheduledCollection, sql, startNewWorker } from "./support/harness";
 import { monthlyThread } from "./support/hn-fixtures";
 
 const [first, second] = GREENHOUSE_BOARDS;
@@ -117,6 +118,114 @@ it("does not mistake a newly added source for a change in demand", async () => {
   await page.getByText("The line breaks where we started or stopped reading a place").waitFor();
 });
 
+const twelveMonths = (texts: string[]) => Array.from({ length: 12 }, (_, index) => threadFrom(index, texts)).flat();
+
+async function readMovers(): Promise<string[]> {
+  const page = await openPage("/");
+  const lists = await Promise.all(["Rising", "Falling"].map((name) => page.getByRole("region", { name }).innerText()));
+  await page.context().close();
+  return lists;
+}
+
+async function countLines(skillKey: string): Promise<number | undefined> {
+  const page = await openPage(`/skills/${skillKey}`);
+  const line = await page.getByRole("figure", { name: "Share of posts by month" }).locator("path").getAttribute("d");
+  await page.context().close();
+  return line?.match(/M/g)?.length;
+}
+
+const readSince = (company: string, months: number) => sql`update posts set first_seen_at = ${monthsAgo(months)} where company = ${company}`;
+
+const manyJobs = (count: number, text: string) => Array.from({ length: count }, (_, index) => londonJob(index + 1, text));
+
+it("does not mistake a company added part-way through for a change in demand", async () => {
+  await hn.publish(...twelveMonths(["Python.", "Rust."]));
+  await greenhouse.publish(first.board, greenhouseBoard(first.board, manyJobs(2, "Python and Rust")));
+  await ashby.publish(ASHBY_BOARDS[1].board, ashbyBoard(ASHBY_BOARDS[1].board, [{ id: "a", title: "Software Engineer", location: "London", text: "Python and Rust" }]));
+  await collectBothSources();
+  await runAshbyCollection();
+  await readSince(first.name, 11);
+  await readSince(ASHBY_BOARDS[1].name, 11);
+  const before = await homeFigures();
+  const moversBefore = await readMovers();
+  expect(await countLines("python")).toBe(1);
+  const [joined] = ASHBY_BOARDS;
+  await ashby.publish(joined.board, ashbyBoard(joined.board, Array.from({ length: 15 }, (_, index) => ({ id: String(index), title: "Software Engineer", location: "London", text: "Kafka" }))));
+
+  await runAshbyCollection();
+  await readSince(joined.name, 2);
+
+  expect(before.skills).toEqual([
+    ["Python", "80%", "0.0"],
+    ["Rust", "80%", "0.0"],
+  ]);
+  expect((await homeFigures()).skills).toEqual([
+    ["Kafka", "75%", "0.0"],
+    ["Python", "20%", "0.0"],
+    ["Rust", "20%", "0.0"],
+  ]);
+  expect(await readMovers()).toEqual(moversBefore);
+  expect(await countLines("python")).toBe(2);
+});
+
+it("does not mistake a company we stopped reading for a change in demand", async () => {
+  await hn.publish(...twelveMonths(["Python.", "Rust."]));
+  await greenhouse.publish(first.board, greenhouseBoard(first.board, manyJobs(2, "Python and Rust")));
+  await greenhouse.publish(second.board, greenhouseBoard(second.board, manyJobs(15, "Kafka")));
+  await collectBothSources();
+  await sql`update posts set first_seen_at = ${monthsAgo(11)} where source = 'greenhouse'`;
+  await sql`update posts set last_seen_at = ${monthsAgo(5)} where company = ${second.name}`;
+
+  const { skills } = await homeFigures();
+
+  expect(skills).toEqual([
+    ["Python", "75%", "0.0"],
+    ["Rust", "75%", "0.0"],
+    ["Kafka", "0%", "0.0"],
+  ]);
+  expect(await countLines("kafka")).toBe(2);
+});
+
+it("counts a company towards change once it has enough months in both halves", async () => {
+  await hn.publish(...twelveMonths(["Python."]));
+  await greenhouse.publish(first.board, greenhouseBoard(first.board, manyJobs(1, "Python")));
+  await greenhouse.publish(second.board, greenhouseBoard(second.board, manyJobs(2, "Kafka")));
+  await collectBothSources();
+  await readSince(first.name, 11);
+  await readSince(second.name, 7);
+  expect((await homeFigures()).skills.map(([skill, , change]) => [skill, change])).toEqual([
+    ["Python", "0.0"],
+    ["Kafka", "0.0"],
+  ]);
+
+  await readSince(second.name, 8);
+
+  expect((await homeFigures()).skills.map(([skill, , change]) => [skill, change])).toEqual([
+    ["Python", "▼ −25.0"],
+    ["Kafka", "▲ +25.0"],
+  ]);
+});
+
+it("keeps counting a company as read in months when it has no UK tech jobs", async () => {
+  await hn.publish(...twelveMonths(["Python."]));
+  await greenhouse.publish(first.board, greenhouseBoard(first.board, [londonJob(1, "Kafka"), londonJob(2, "Rust", { location: "Paris" })]));
+  await collectBothSources();
+  await sql`update posts set first_seen_at = ${monthsAgo(11)} where source_id = ${`${first.board}/2`}`;
+
+  expect((await homeFigures()).skills.find(([skill]) => skill === "Kafka")).toEqual(["Kafka", "50%", "▲ +8.3"]);
+});
+
+it("does not break the trend line for a company with few of the posts", async () => {
+  await hn.publish(...twelveMonths(["Python."]));
+  await greenhouse.publish(first.board, greenhouseBoard(first.board, manyJobs(18, "Python")));
+  await greenhouse.publish(second.board, greenhouseBoard(second.board, manyJobs(1, "Python")));
+  await collectBothSources();
+  await readSince(first.name, 11);
+  await readSince(second.name, 4);
+
+  expect(await countLines("python")).toBe(1);
+});
+
 it("says the change covers fewer posts only while a source is too new to compare", async () => {
   const sentence = "The change leaves out places we have not read for long enough to compare, so it covers fewer posts than the share.";
   const countSentences = async (path: string) => {
@@ -213,7 +322,7 @@ it("rebuilds the same figures from saved responses", async () => {
   await publishBothSources();
   await collectBothSources();
   const requestsBefore = await greenhouse.requests();
-  await sql`truncate posts, greenhouse_jobs, post_extractions, skill_mentions, comment_extractions, comments, hiring_threads`;
+  await sql`truncate posts, board_jobs, post_extractions, skill_mentions, comment_extractions, comments, hiring_threads`;
 
   await rebuildCleanLayer();
 

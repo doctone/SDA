@@ -14,7 +14,7 @@ Three layers, each built only from the one before:
 | Layer | Holds | Tables |
 | --- | --- | --- |
 | Raw (bronze) | what the source sent, untouched | `raw_responses`, `raw_fetches` |
-| Clean (silver) | posts, tools and later jobs | `posts`, `greenhouse_jobs`, `post_extractions`, `hiring_threads`, `comments`, `skill_mentions`, `comment_extractions` |
+| Clean (silver) | posts, tools and later jobs | `posts`, `board_jobs`, `post_extractions`, `hiring_threads`, `comments`, `skill_mentions`, `comment_extractions` |
 | Shown (gold) | the monthly shares the site reads | worked out from clean when a page loads |
 
 - **Raw is saved before it is read.** Each distinct body is kept once, as text, and
@@ -30,14 +30,14 @@ Three layers, each built only from the one before:
   Sources differ in who posts and how often, so
   adding their counts together would show a change of mix as a change in demand. Raw
   rows name their source, and shares are never pooled across sources.
-- **A response that lists many records is stored in parts.** Greenhouse sends a whole
+- **A response that lists many records is stored in parts.** A job board sends a whole
   board at once, so one edited job would otherwise store every job again. Each job's
   exact text is kept once per version, and each distinct board keeps the order of its
   jobs, the text around them and the hash of the full response. `raw_response_body(id)`
   puts the original back together. A board that cannot be split is saved whole.
 - **Posts from every source share one shape.** `posts` holds the company, title, text,
   location, link and when we saw it. What only one source has stays beside it: threads
-  and eligibility in `comments`, board, UK and tech in `greenhouse_jobs`.
+  and eligibility in `comments`, board, UK and tech in `board_jobs`.
 
 ## Consequences
 

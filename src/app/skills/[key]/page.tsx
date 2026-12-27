@@ -69,7 +69,7 @@ async function SkillView({ params }: PageProps<"/skills/[key]">) {
       <p className="mt-1 text-sm text-muted">
         {`${latest.mentioned} of ${latest.postings} posts mention it. ${latest.askedFor} clearly ${latest.askedFor === 1 ? "asks" : "ask"} for it.`}
       </p>
-      {trends.changeLeavesOutSources && <ChangeCoverageNote className="mt-1" />}
+      {trends.changeLeavesOutPlaces && <ChangeCoverageNote className="mt-1" />}
       <TrendChart points={skill.points} />
       <MonthlyFigures points={skill.points} />
       <Quotes skillKey={key} fromMonth={trends.months[0]} />
@@ -84,7 +84,7 @@ function niceCeiling(share: number): number {
 
 function TrendChart({ points }: { points: MonthPoint[] }) {
   const max = niceCeiling(Math.max(...points.map((point) => point.share ?? 0)));
-  const hasNewSource = points.some((point, index) => index > 0 && point.startsNewLine && point.share !== null && points[index - 1].share !== null);
+  const hasNewPlace = points.some((point, index) => index > 0 && point.startsNewLine && point.share !== null && points[index - 1].share !== null);
   return (
     <figure aria-label="Share of posts by month" className="mt-8 text-xs text-muted tabular-nums">
       <div className="grid grid-cols-[2.5rem_1fr]">
@@ -108,7 +108,7 @@ function TrendChart({ points }: { points: MonthPoint[] }) {
         <span>{formatMonth(points[0].month)}</span>
         <span>{formatMonth(points[points.length - 1].month)}</span>
       </figcaption>
-      {hasNewSource && <p className="mt-3 pl-10">The line breaks where we started or stopped reading a place, so the shares on either side are not comparable.</p>}
+      {hasNewPlace && <p className="mt-3 pl-10">The line breaks where we started or stopped reading a place, so the shares on either side are not comparable.</p>}
     </figure>
   );
 }

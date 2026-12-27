@@ -18,13 +18,30 @@ function findUk(place: string): UkLocation {
   return place.replace(NOT_A_PLACE, "") === "" ? "unclear" : "no";
 }
 
+function combinePlaces(places: UkLocation[]): UkLocation {
+  return places.find((place) => place === "yes") ?? places.find((place) => place === "no") ?? "unclear";
+}
+
 export function decideUkLocation(location: string, offices: string[]): UkLocation {
   const stated = findUk(location);
   if (stated !== "unclear") {
     return stated;
   }
-  const places = offices.map(findUk);
-  return places.find((place) => place === "yes") ?? places.find((place) => place === "no") ?? "unclear";
+  return combinePlaces(offices.map(findUk));
+}
+
+export type Place = { name: string; country: string | null };
+
+export function decideUkPlaces(places: Place[]): UkLocation {
+  return combinePlaces(
+    places.map(({ name, country }) => {
+      const inCountry = country === null ? "unclear" : findUk(country);
+      if (inCountry === "no") {
+        return UK_COUNTRY.test(name) ? "yes" : "no";
+      }
+      return inCountry === "yes" ? "yes" : findUk(name);
+    }),
+  );
 }
 
 const SOFTWARE_TITLE = /\b(?:software (?:engineer|developer)|(?<!business )developers?|engineering manager)\b/i;

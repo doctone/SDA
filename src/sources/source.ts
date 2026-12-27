@@ -47,7 +47,16 @@ export type Source = {
   readPostsAgain: (ids: string[], context: SourceContext) => Promise<void>;
 
   countedPosts: (sql: Sql) => Fragment;
+  comparesCompanies?: boolean;
 };
+
+export function selectMonths(sql: Sql, from: Fragment, to: Fragment): Fragment {
+  return sql`generate_series(
+    date_trunc('month', ${from} at time zone 'UTC'),
+    date_trunc('month', ${to} at time zone 'UTC'),
+    interval '1 month'
+  )`;
+}
 
 export class PermanentSourceError extends Error {
   constructor(
