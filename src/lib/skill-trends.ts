@@ -1,10 +1,10 @@
+import { selectCountedPosts } from "../sources";
 import { getSql } from "./db";
+import { readEnv } from "./env";
 import type { MentionClass } from "./extraction";
 import { getShownExtractionVersion } from "./extraction-versions";
 import { SKILLS, type SkillDefinition } from "./skills";
 
-export const TREND_MONTHS = 12;
-export const COMPARED_MONTHS = TREND_MONTHS / 2;
 /** Months of data each half needs before the two are compared. */
 const MIN_MONTHS_PER_HALF = 3;
 /** Skills below this many posts in both halves are too noisy to call rising or falling. */
@@ -34,6 +34,7 @@ export type SkillTrend = Pick<SkillDefinition, "key" | "label" | "type" | "group
 
 export type SkillTrends = {
   months: string[];
+  comparedMonths: number;
   latestPostings: number;
   changeLeavesOutSources: boolean;
   /** Ranked by share in the latest month. */
@@ -43,11 +44,15 @@ export type SkillTrends = {
 type MonthRow = { source: string; month: string; postings: number };
 type CountRow = { source: string; month: string; skillKey: string; mentioned: number; askedFor: number };
 
-function monthsEndingAt(latest: string): string[] {
+function monthsEndingAt(latest: string, count: number): string[] {
   const [year, month] = latest.split("-").map(Number);
-  return Array.from({ length: TREND_MONTHS }, (_, index) =>
-    new Date(Date.UTC(year, month - 1 - (TREND_MONTHS - 1 - index), 1)).toISOString().slice(0, 7),
+  return Array.from({ length: count }, (_, index) =>
+    new Date(Date.UTC(year, month - 1 - (count - 1 - index), 1)).toISOString().slice(0, 7),
   );
+}
+
+function splitInHalf<T>(window: T[]): [T[], T[]] {
+  return [window.slice(0, window.length / 2), window.slice(window.length / 2)];
 }
 
 function meanShare(points: MonthPoint[]): number | null {
@@ -60,8 +65,7 @@ function countMentions(points: MonthPoint[]): number {
 }
 
 function toTrend(skill: SkillDefinition, points: MonthPoint[], comparablePoints: MonthPoint[]): SkillTrend {
-  const before = comparablePoints.slice(0, COMPARED_MONTHS);
-  const recent = comparablePoints.slice(COMPARED_MONTHS);
+  const [before, recent] = splitInHalf(comparablePoints);
   const [beforeShare, recentShare] = [meanShare(before), meanShare(recent)];
   return {
     key: skill.key,
@@ -91,7 +95,7 @@ function findLatestMonth(sourcesByMonth: Map<string, string[]>): string | undefi
 /** Sources with enough months in both halves. A source that joined part-way would look like a change in demand. */
 function findComparableSources(months: string[], sourcesByMonth: Map<string, string[]>): string[] {
   const countMonths = (half: string[], source: string) => half.filter((month) => sourcesByMonth.get(month)?.includes(source)).length;
-  const halves = [months.slice(0, COMPARED_MONTHS), months.slice(COMPARED_MONTHS)];
+  const halves = splitInHalf(months);
   return [...new Set([...sourcesByMonth.values()].flat())].filter((source) => halves.every((half) => countMonths(half, source) >= MIN_MONTHS_PER_HALF));
 }
 
@@ -101,7 +105,7 @@ export async function getSkillTrends(): Promise<SkillTrends | null> {
   const version = await getShownExtractionVersion();
   const readPosts = sql`
     select c.post_id, c.source, c.month
-    from counted_posts c
+    from (${selectCountedPosts(sql)}) c
     where exists (select 1 from post_extractions e where e.post_id = c.post_id and e.extraction_version = ${version})
   `;
   const [monthRows, countRows] = await Promise.all([
@@ -126,7 +130,7 @@ export async function getSkillTrends(): Promise<SkillTrends | null> {
     return null;
   }
 
-  const months = monthsEndingAt(latestMonth);
+  const months = monthsEndingAt(latestMonth, readEnv().HISTORY_MONTHS);
   const allSources = [...new Set(monthRows.map((row) => row.source))];
   const comparableSources = findComparableSources(months, sourcesByMonth);
   const postingsOf = new Map(monthRows.map((row) => [`${row.source} ${row.month}`, row.postings]));
@@ -155,6 +159,7 @@ export async function getSkillTrends(): Promise<SkillTrends | null> {
   const latestSources = sourcesByMonth.get(latestMonth) ?? [];
   return {
     months,
+    comparedMonths: months.length / 2,
     latestPostings: allSources.reduce((sum, source) => sum + (postingsOf.get(`${source} ${latestMonth}`) ?? 0), 0),
     changeLeavesOutSources: comparableSources.length > 0 && latestSources.some((source) => !comparableSources.includes(source)),
     skills,
@@ -201,7 +206,7 @@ export async function getSkillQuotes(skillKey: string, fromMonth: string, limit:
       join posts p on p.id = m.post_id
       where m.skill_key = ${skillKey}
         and m.extraction_version = ${version}
-        and exists (select 1 from counted_posts c where c.post_id = p.id and c.month >= ${fromMonth})
+        and exists (select 1 from (${selectCountedPosts(sql)}) c where c.post_id = p.id and c.month >= ${fromMonth})
       order by p.id, array_position(array['requested', 'preferred', 'stack', 'header', 'unclassified'], m.mention_class), m.id
     ) quotes
     order by "postedAt" desc, "postId"::bigint desc

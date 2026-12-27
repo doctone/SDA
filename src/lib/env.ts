@@ -7,6 +7,7 @@ const envSchema = z.object({
   TEMPORAL_TASK_QUEUE: z.string().default("hn-ingestion"),
   TEMPORAL_API_KEY: z.string().min(1).optional(),
   TEMPORAL_WORKFLOW_BUNDLE: z.string().min(1).optional(),
+  HISTORY_MONTHS: z.coerce.number().int().min(2).multipleOf(2).default(12),
   HN_API_URL: z.string().url().default("https://hacker-news.firebaseio.com/v0"),
   GREENHOUSE_API_URL: z.string().url().default("https://boards-api.greenhouse.io/v1/boards"),
 });

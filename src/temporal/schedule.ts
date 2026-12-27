@@ -1,14 +1,7 @@
 import { Client, Connection, ScheduleAlreadyRunning, type ScheduleOptions } from "@temporalio/client";
 import type { Env } from "../lib/env";
+import { SOURCES } from "../sources";
 import { temporalConnectionOptions } from "./connection";
-
-export const COLLECTION_SCHEDULE_ID = "collect-hiring-threads";
-export const GREENHOUSE_SCHEDULE_ID = "collect-greenhouse-boards";
-
-const SCHEDULES = [
-  { scheduleId: COLLECTION_SCHEDULE_ID, workflowType: "collectHiringThreads", cron: "0 6 * * 1" },
-  { scheduleId: GREENHOUSE_SCHEDULE_ID, workflowType: "collectGreenhouseBoards", cron: "0 6 * * 2" },
-];
 
 /**
  * Creates the weekly collections, or updates them to match this code. Creating one also starts
@@ -18,12 +11,13 @@ export async function ensureCollectionSchedules(env: Env): Promise<void> {
   const connection = await Connection.connect(temporalConnectionOptions(env));
   try {
     const { schedule } = new Client({ connection, namespace: env.TEMPORAL_NAMESPACE });
-    for (const { scheduleId, workflowType, cron } of SCHEDULES) {
+    for (const { name, schedule: { id: scheduleId, cron } } of SOURCES) {
       const definition = {
         spec: { cronExpressions: [cron] },
         action: {
           type: "startWorkflow",
-          workflowType,
+          workflowType: "collectSource",
+          args: [{ source: name }],
           workflowId: scheduleId,
           taskQueue: env.TEMPORAL_TASK_QUEUE,
         },

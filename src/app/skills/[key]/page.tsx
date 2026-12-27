@@ -8,7 +8,7 @@ import { SkillChange } from "@/components/skill-change";
 import { TrendLine } from "@/components/trend-line";
 import type { MentionClass } from "@/lib/extraction";
 import { formatDay, formatMonth, formatShare } from "@/lib/format";
-import { COMPARED_MONTHS, getSkillQuotes, getSkillTrends, type MonthPoint } from "@/lib/skill-trends";
+import { getSkillQuotes, getSkillTrends, type MonthPoint } from "@/lib/skill-trends";
 import { SKILL_LABELS } from "@/lib/skills";
 
 const QUOTES_SHOWN = 50;
@@ -62,7 +62,7 @@ async function SkillView({ params }: PageProps<"/skills/[key]">) {
           <>
             {" · "}
             <SkillChange change={skill.change} />
-            {` pts, latest ${COMPARED_MONTHS} months against the ${COMPARED_MONTHS} before`}
+            {` pts, latest ${trends.comparedMonths} months against the ${trends.comparedMonths} before`}
           </>
         )}
       </p>

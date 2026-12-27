@@ -6,8 +6,9 @@ import { afterAll, afterEach, beforeAll, beforeEach, inject } from "vitest";
 import { z } from "zod";
 import { EXTRACTION_VERSION } from "../../src/lib/extraction";
 import type { HnItem } from "../../src/lib/hn";
-import { COLLECTION_SCHEDULE_ID, GREENHOUSE_SCHEDULE_ID } from "../../src/temporal/schedule";
-import { GREENHOUSE_BUILD_WORKFLOW_ID, workflowIdForReading } from "../../src/temporal/shared";
+import { greenhouseSource } from "../../src/sources/greenhouse";
+import { hnSource } from "../../src/sources/hn";
+import { workflowIdForBuild, workflowIdForReading } from "../../src/temporal/shared";
 import { greenhouseRequests } from "./fake-greenhouse";
 import { runScript, startWorker, stop } from "./processes";
 
@@ -54,13 +55,13 @@ export const greenhouse = {
   requests: async () => greenhouseRequests.parse(await (await fetch(`${inject("greenhouseUrl")}/__requests`)).json()),
 };
 
-export const runGreenhouseCollection = () => runSchedule(GREENHOUSE_SCHEDULE_ID);
+export const runGreenhouseCollection = () => runSchedule(greenhouseSource.schedule.id);
 
-export const runScheduledCollection = () => runSchedule(COLLECTION_SCHEDULE_ID);
+export const runScheduledCollection = () => runSchedule(hnSource.schedule.id);
 
 /** Fires a weekly schedule now and waits for the collection it starts. */
-async function runSchedule(scheduleId: string): Promise<"COMPLETED" | "FAILED"> {
-  const schedule = temporal.schedule.getHandle(scheduleId);
+export async function runSchedule(scheduleId: string, client = temporal): Promise<"COMPLETED" | "FAILED"> {
+  const schedule = client.schedule.getHandle(scheduleId);
   const known = new Set((await schedule.describe()).info.recentActions.map((action) => action.action.workflow.firstExecutionRunId));
   await schedule.trigger("ALLOW_ALL");
   const deadline = Date.now() + 50_000;
@@ -68,7 +69,7 @@ async function runSchedule(scheduleId: string): Promise<"COMPLETED" | "FAILED"> 
     const started = (await schedule.describe()).info.recentActions.find((action) => !known.has(action.action.workflow.firstExecutionRunId));
     if (started) {
       const { workflowId, firstExecutionRunId } = started.action.workflow;
-      return temporal.workflow.getHandle(workflowId, firstExecutionRunId).result().then(() => "COMPLETED" as const, () => "FAILED" as const);
+      return client.workflow.getHandle(workflowId, firstExecutionRunId).result().then(() => "COMPLETED" as const, () => "FAILED" as const);
     }
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
@@ -84,14 +85,15 @@ export async function readStoredPosts(): Promise<void> {
 }
 
 export async function buildFinished(): Promise<void> {
-  await temporal.workflow.getHandle(GREENHOUSE_BUILD_WORKFLOW_ID).result();
+  await temporal.workflow.getHandle(workflowIdForBuild(greenhouseSource.name)).result();
+}
+
+export async function runWorkflow(workflowType: string, client = temporal): Promise<void> {
+  await client.workflow.execute(workflowType, { workflowId: `test-${workflowType}`, taskQueue: inject("workerEnv").TEMPORAL_TASK_QUEUE });
 }
 
 export async function rebuildCleanLayer(): Promise<void> {
-  await temporal.workflow.execute("rebuildCleanLayer", {
-    workflowId: "rebuild-clean-layer",
-    taskQueue: inject("workerEnv").TEMPORAL_TASK_QUEUE,
-  });
+  await runWorkflow("rebuildCleanLayer");
 }
 
 export function removePosts(...args: string[]): Promise<string> {

@@ -1,15 +1,13 @@
-import { spawn, type ChildProcess } from "node:child_process";
-import { createServer } from "node:net";
+import type { ChildProcess } from "node:child_process";
 import path from "node:path";
-import type { Client } from "@temporalio/client";
 import { TestWorkflowEnvironment } from "@temporalio/testing";
 import postgres from "postgres";
 import type { TestProject } from "vitest/node";
 import { applyMigrations } from "../../scripts/db-migrations";
 import { startFakeHn } from "./fake-hn";
-import { COLLECTION_SCHEDULE_ID, GREENHOUSE_SCHEDULE_ID } from "../../src/temporal/schedule";
+import { SOURCES } from "../../src/sources";
 import { startFakeGreenhouse } from "./fake-greenhouse";
-import { ROOT, startUntilReady, startWorker, stop } from "./processes";
+import { bin, firstCollectionFinished, freePort, ROOT, run, startWeb, startWorker, stop } from "./processes";
 
 declare module "vitest" {
   export interface ProvidedContext {
@@ -25,18 +23,6 @@ declare module "vitest" {
 const TEST_DATABASE = "skills_test";
 const TASK_QUEUE = "hn-ingestion-test";
 
-function freePort(): Promise<number> {
-  return new Promise((resolve, reject) => {
-    const server = createServer();
-    server.once("error", reject);
-    server.listen(0, "127.0.0.1", () => {
-      const address = server.address();
-      const port = typeof address === "object" && address ? address.port : 0;
-      server.close(() => resolve(port));
-    });
-  });
-}
-
 async function createTestDatabase(): Promise<string> {
   const adminUrl = process.env.TEST_DATABASE_ADMIN_URL ?? "postgres://postgres:postgres@localhost:5433/postgres";
   const admin = postgres(adminUrl, { max: 1, onnotice: () => {} });
@@ -51,30 +37,6 @@ async function createTestDatabase(): Promise<string> {
   await sql.end();
   return databaseUrl.toString();
 }
-
-function run(command: string, args: string[], env: NodeJS.ProcessEnv): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const child = spawn(command, args, { cwd: ROOT, env, stdio: "inherit" });
-    child.once("error", reject);
-    child.once("exit", (code) => (code === 0 ? resolve() : reject(new Error(`${command} ${args.join(" ")} exited with ${code}`))));
-  });
-}
-
-async function firstCollectionFinished(client: Client, scheduleId: string): Promise<void> {
-  const deadline = Date.now() + 60_000;
-  while (Date.now() < deadline) {
-    const [started] = (await client.schedule.getHandle(scheduleId).describe()).info.recentActions;
-    if (started) {
-      const { workflowId, firstExecutionRunId } = started.action.workflow;
-      await client.workflow.getHandle(workflowId, firstExecutionRunId).result();
-      return;
-    }
-    await new Promise((resolve) => setTimeout(resolve, 100));
-  }
-  throw new Error(`${scheduleId} did not start its first collection`);
-}
-
-const bin = (name: string) => path.join(ROOT, "node_modules", ".bin", name);
 
 export default async function setup(project: TestProject) {
   const [databaseUrl, hn, greenhouse, temporal, appPort] = await Promise.all([
@@ -116,9 +78,9 @@ export default async function setup(project: TestProject) {
     }
     [worker, app] = await Promise.all([
       startWorker(appEnv),
-      startUntilReady("next", bin("next"), ["start", "-H", "127.0.0.1", "-p", String(appPort)], appEnv, /Ready/i),
+      startWeb(appPort, appEnv),
     ]);
-    await Promise.all([COLLECTION_SCHEDULE_ID, GREENHOUSE_SCHEDULE_ID].map((id) => firstCollectionFinished(temporal.client, id)));
+    await Promise.all(SOURCES.map(({ schedule }) => firstCollectionFinished(temporal.client, schedule.id)));
   } catch (error) {
     await teardown();
     throw error;

@@ -1,7 +1,7 @@
 import { parseArgs } from "node:util";
 import { z } from "zod";
 import { getSql } from "../src/lib/db";
-import { removeAuthor, removePost } from "../src/lib/raw-responses";
+import { removeAuthor, removePost } from "../src/lib/hn-responses";
 
 const optionsSchema = z.union([
   z.strictObject({ post: z.coerce.number().int().positive() }),
