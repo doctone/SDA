@@ -9,7 +9,7 @@ import type { HnItem } from "../../src/lib/hn";
 import { greenhouseSource } from "../../src/sources/greenhouse";
 import { hnSource } from "../../src/sources/hn";
 import { workflowIdForBuild, workflowIdForReading } from "../../src/temporal/shared";
-import { greenhouseRequests } from "./fake-greenhouse";
+import { boardRequests, type FAKE_SYSTEMS } from "./fake-job-boards";
 import { runScript, startWorker, stop } from "./processes";
 
 const appUrl = inject("appUrl");
@@ -43,17 +43,23 @@ export const hn = {
   sent: async () => z.array(z.object({ path: z.string(), body: z.string() })).parse(await (await fetch(`${hnUrl}/__sent`)).json()),
 };
 
-async function controlGreenhouse(path: string, body?: unknown): Promise<void> {
-  const response = await fetch(`${inject("greenhouseUrl")}${path}`, { method: "POST", body: JSON.stringify(body ?? null) });
+type JobBoardSystemName = keyof typeof FAKE_SYSTEMS;
+
+async function controlJobBoards(system: JobBoardSystemName, path: string, body?: unknown): Promise<void> {
+  const response = await fetch(`${inject("jobBoardUrls")[system]}${path}`, { method: "POST", body: JSON.stringify(body ?? null) });
   if (!response.ok) {
-    throw new Error(`fake Greenhouse ${path} returned ${response.status}: ${await response.text()}`);
+    throw new Error(`fake ${system} ${path} returned ${response.status}: ${await response.text()}`);
   }
 }
 
-export const greenhouse = {
-  publish: (board: string, body: string, status = 200) => controlGreenhouse("/__boards", { board, body, status }),
-  requests: async () => greenhouseRequests.parse(await (await fetch(`${inject("greenhouseUrl")}/__requests`)).json()),
-};
+const fakeJobBoards = (system: JobBoardSystemName) => ({
+  publish: (board: string, body: string, status = 200) => controlJobBoards(system, "/__boards", { board, body, status }),
+  requests: async () => boardRequests.parse(await (await fetch(`${inject("jobBoardUrls")[system]}/__requests`)).json()),
+});
+
+export const greenhouse = fakeJobBoards("greenhouse");
+export const ashby = fakeJobBoards("ashby");
+export const lever = fakeJobBoards("lever");
 
 export const runGreenhouseCollection = () => runSchedule(greenhouseSource.schedule.id);
 
@@ -141,9 +147,9 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   await controlHn("/__reset");
-  await controlGreenhouse("/__reset");
+  await Promise.all((["greenhouse", "ashby", "lever"] as const).map((system) => controlJobBoards(system, "/__reset")));
   await terminateRunningWorkflows();
-  await sql`truncate removals, post_extractions, greenhouse_jobs, posts, raw_fetches, raw_responses, skill_mentions, comment_extractions, extraction_versions, comment_versions, comments, ingestion_runs, hiring_threads restart identity`;
+  await sql`truncate removals, post_extractions, greenhouse_jobs, board_jobs, posts, raw_fetches, raw_responses, skill_mentions, comment_extractions, extraction_versions, comment_versions, comments, ingestion_runs, hiring_threads restart identity`;
   await sql`insert into extraction_versions (version) values (${EXTRACTION_VERSION})`;
 });
 

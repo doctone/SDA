@@ -10,6 +10,9 @@ const envSchema = z.object({
   HISTORY_MONTHS: z.coerce.number().int().min(2).multipleOf(2).default(12),
   HN_API_URL: z.string().url().default("https://hacker-news.firebaseio.com/v0"),
   GREENHOUSE_API_URL: z.string().url().default("https://boards-api.greenhouse.io/v1/boards"),
+  ASHBY_API_URL: z.string().url().default("https://api.ashbyhq.com/posting-api/job-board"),
+  LEVER_API_URL: z.string().url().default("https://api.lever.co/v0/postings"),
+  LEVER_PAUSE_MS: z.coerce.number().int().min(0).default(1000),
 });
 
 export type Env = z.infer<typeof envSchema>;

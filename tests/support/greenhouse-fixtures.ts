@@ -1,4 +1,14 @@
-export type FixtureJob = { id: number; title: string; location: string; text: string; department?: string; offices?: string[]; published?: string };
+export type FixtureJob = {
+  id: number;
+  title: string;
+  location: string;
+  text: string;
+  country?: string;
+  otherLocations?: string[];
+  department?: string;
+  offices?: string[];
+  published?: string;
+};
 
 export function greenhouseBoard(board: string, jobs: FixtureJob[]): string {
   const listed = jobs.map(({ id, title, location, text, department, offices = [], published }) => ({

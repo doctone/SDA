@@ -29,6 +29,11 @@ export type SourceItems = {
   finishPart: (run: RunKey, result: PartResult) => Promise<void>;
 };
 
+export type SourceCompanies = {
+  ofPosts: (sql: Sql) => Fragment;
+  readMonths: (sql: Sql) => Fragment;
+};
+
 export type Source = {
   name: string;
   schedule: { id: string; cron: string };
@@ -47,6 +52,7 @@ export type Source = {
   readPostsAgain: (ids: string[], context: SourceContext) => Promise<void>;
 
   countedPosts: (sql: Sql) => Fragment;
+  companies?: SourceCompanies;
 };
 
 export class PermanentSourceError extends Error {

@@ -31,12 +31,19 @@ Every HN response is saved as received, and posts are built from the saved copy:
 start the `rebuildCleanLayer` workflow, which takes no input, from the Temporal UI on the
 `hn-ingestion` task queue.
 
-A second schedule, `collect-greenhouse-boards`, saves the open jobs of the companies in
-`src/lib/greenhouse-boards.ts` on Tuesdays at 06:00 UTC. The UK tech jobs
+Three more schedules save the open jobs of the companies we follow, on Tuesdays (UTC):
+
+| Schedule | Companies | Time |
+| --- | --- | --- |
+| `collect-greenhouse-boards` | `src/lib/greenhouse-boards.ts` | 06:00 |
+| `collect-ashby-boards` | `src/lib/ashby-boards.ts` | 07:00 |
+| `collect-lever-boards` | `src/lib/lever-boards.ts` | 08:00 |
+
+List each company once. If it has boards on two systems, list only the one in use. The UK tech jobs
 among them count towards the same figures as HN posts: see
 [ADR 4](docs/adr/0004-one-set-of-figures.md). Which jobs count is decided in
 `src/lib/listing-rules.ts`; after changing it, start the `rebuildSource` workflow with the input
-`{"source": "greenhouse"}` to apply it to saved jobs.
+`{"source": "greenhouse"}` to apply it to saved jobs, and again for `ashby` and `lever`.
 
 `HISTORY_MONTHS` in `src/lib/env.ts` sets how many months are collected and shown. To read
 posts from somewhere new, see [Adding a source](docs/adding-a-source.md).

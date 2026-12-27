@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { GREENHOUSE_BOARDS } from "../src/lib/greenhouse-boards";
-import { EMPTY_BOARD } from "./support/fake-greenhouse";
+import { EMPTY_BOARD } from "./support/fake-job-boards";
 import { greenhouse, runGreenhouseCollection, sql } from "./support/harness";
 
 const [first, second, third] = GREENHOUSE_BOARDS.map(({ board }) => board);

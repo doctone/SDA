@@ -4,13 +4,30 @@ import { z } from "zod";
 
 const boardBody = z.object({ board: z.string(), body: z.string(), status: z.number().int() });
 
-export const greenhouseRequests = z.array(z.object({ board: z.string(), userAgent: z.string(), wasBusy: z.boolean() }));
+export const boardRequests = z.array(z.object({ board: z.string(), userAgent: z.string(), wasBusy: z.boolean() }));
 
 export const EMPTY_BOARD = '{"jobs":[],"meta":{"total":0}}';
 
-export async function startFakeGreenhouse(): Promise<{ url: string; close: () => Promise<void> }> {
+type FakeSystem = { emptyBoard: string; findBoard: (url: URL) => string | undefined };
+
+export const FAKE_SYSTEMS = {
+  greenhouse: {
+    emptyBoard: EMPTY_BOARD,
+    findBoard: ({ pathname, searchParams }) => (searchParams.get("content") === "true" ? /^\/v1\/boards\/([^/]+)\/jobs$/.exec(pathname)?.[1] : undefined),
+  },
+  ashby: {
+    emptyBoard: '{"jobs":[],"apiVersion":"1"}',
+    findBoard: ({ pathname }) => /^\/posting-api\/job-board\/([^/]+)$/.exec(pathname)?.[1],
+  },
+  lever: {
+    emptyBoard: "[]",
+    findBoard: ({ pathname, searchParams }) => (searchParams.get("mode") === "json" ? /^\/v0\/postings\/([^/]+)$/.exec(pathname)?.[1] : undefined),
+  },
+} satisfies Record<string, FakeSystem>;
+
+export async function startFakeJobBoards({ emptyBoard, findBoard }: FakeSystem): Promise<{ url: string; close: () => Promise<void> }> {
   const boards = new Map<string, z.infer<typeof boardBody>>();
-  let requests: z.infer<typeof greenhouseRequests> = [];
+  let requests: z.infer<typeof boardRequests> = [];
   let open = 0;
 
   const server = createServer(async (request, response) => {
@@ -39,8 +56,8 @@ export async function startFakeGreenhouse(): Promise<{ url: string; close: () =>
       boards.set(published.data.board, published.data);
       return send(200, "null");
     }
-    const board = /^\/v1\/boards\/([^/]+)\/jobs$/.exec(url.pathname)?.[1];
-    if (board === undefined || url.searchParams.get("content") !== "true") {
+    const board = findBoard(url);
+    if (board === undefined) {
       return send(400, '{"error":"unexpected request"}');
     }
     requests.push({ board, userAgent: request.headers["user-agent"] ?? "", wasBusy: open > 0 });
@@ -48,7 +65,7 @@ export async function startFakeGreenhouse(): Promise<{ url: string; close: () =>
     await new Promise((resolve) => setTimeout(resolve, 5));
     open -= 1;
     const published = boards.get(board);
-    send(published?.status ?? 200, published?.body ?? EMPTY_BOARD);
+    send(published?.status ?? 200, published?.body ?? emptyBoard);
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const { port } = server.address() as AddressInfo;
