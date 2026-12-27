@@ -6,7 +6,7 @@ import { SkillChange } from "@/components/skill-change";
 import { TrendLine } from "@/components/trend-line";
 import { formatMonth, formatShare } from "@/lib/format";
 import { describeSkillFilter, filterSkills, parseSkillFilter } from "@/lib/skill-filter";
-import { findMovers, getSkillTrends, MIN_POSTS_FOR_MOVERS, type SkillTrend } from "@/lib/skill-trends";
+import { findMovers, getSkillTrends, MIN_MONTHS_PER_HALF, MIN_POSTS_FOR_MOVERS, type SkillTrend } from "@/lib/skill-trends";
 
 export default function Home({ searchParams }: PageProps<"/">) {
   return (
@@ -31,7 +31,7 @@ async function Trends({ searchParams }: Pick<PageProps<"/">, "searchParams">) {
       </div>
     );
   }
-  const { months, comparedMonths, latestPostings, changeLeavesOutSources } = trends;
+  const { months, comparedMonths, latestPostings, changeLeavesOutPlaces } = trends;
   const skills = filterSkills(trends.skills, filter);
   const filterLabel = describeSkillFilter(filter);
   const latestMonth = formatMonth(months[months.length - 1]);
@@ -52,7 +52,7 @@ async function Trends({ searchParams }: Pick<PageProps<"/">, "searchParams">) {
         <p className="card-empty mt-8 p-6 text-sm text-muted">No posts mention these skills in the months collected so far.</p>
       ) : (
         <>
-          {changeLeavesOutSources && <ChangeCoverageNote className="mt-3 max-w-2xl" />}
+          {changeLeavesOutPlaces && <ChangeCoverageNote className="mt-3 max-w-2xl" />}
           <MoversPanel skills={skills} />
           <SkillTable skills={skills} latestMonth={latestMonth} />
         </>
@@ -143,7 +143,7 @@ function Method({ comparedMonths }: { comparedMonths: number }) {
     <section className="mt-10 max-w-3xl text-sm text-muted">
       <h2 className="eyebrow text-fg">How this is counted</h2>
       <p className="mt-2">
-        {`The figures come from the hiring posts we collect, currently Hacker News hiring threads and UK tech jobs on company job boards, not the whole job market. A post counts once for each skill it mentions, in each month it is open. Change compares the average share over the latest ${comparedMonths} months with the ${comparedMonths} before, in percentage points, using only places we have read in both. A trend line breaks where we started or stopped reading a place. Rising and falling leave out skills with fewer than ${MIN_POSTS_FOR_MOVERS} posts in both periods. Each trend line starts at zero and has its own scale.`}
+        {`The figures come from the hiring posts we collect, currently Hacker News hiring threads and UK tech jobs on company job boards run by Greenhouse, Ashby and Lever, not the whole job market. A post counts once for each skill it mentions, in each month it is open. Change compares the average share over the latest ${comparedMonths} months with the ${comparedMonths} before, in percentage points, using only the threads and companies we have read for at least ${MIN_MONTHS_PER_HALF} months in both. A company we start reading counts in the latest share straight away. A trend line breaks where what we read changed too much to compare. Rising and falling leave out skills with fewer than ${MIN_POSTS_FOR_MOVERS} posts in both periods. Each trend line starts at zero and has its own scale.`}
       </p>
     </section>
   );

@@ -14,7 +14,7 @@ Three layers, each built only from the one before:
 | Layer | Holds | Tables |
 | --- | --- | --- |
 | Raw (bronze) | what the source sent, untouched | `raw_responses`, `raw_fetches` |
-| Clean (silver) | posts, tools and later jobs | `posts`, `greenhouse_jobs`, `post_extractions`, `hiring_threads`, `comments`, `skill_mentions`, `comment_extractions` |
+| Clean (silver) | posts, tools and later jobs | `posts`, `greenhouse_jobs`, `ashby_jobs`, `lever_jobs`, `post_extractions`, `hiring_threads`, `comments`, `skill_mentions`, `comment_extractions` |
 | Shown (gold) | the monthly shares the site reads | worked out from clean when a page loads |
 
 - **Raw is saved before it is read.** Each distinct body is kept once, as text, and
@@ -37,7 +37,8 @@ Three layers, each built only from the one before:
   puts the original back together. A board that cannot be split is saved whole.
 - **Posts from every source share one shape.** `posts` holds the company, title, text,
   location, link and when we saw it. What only one source has stays beside it: threads
-  and eligibility in `comments`, board, UK and tech in `greenhouse_jobs`.
+  and eligibility in `comments`, board, UK and tech in `greenhouse_jobs`,
+  `ashby_jobs` and `lever_jobs`.
 
 ## Consequences
 

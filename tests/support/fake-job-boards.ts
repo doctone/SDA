@@ -4,13 +4,23 @@ import { z } from "zod";
 
 const boardBody = z.object({ board: z.string(), body: z.string(), status: z.number().int() });
 
-export const greenhouseRequests = z.array(z.object({ board: z.string(), userAgent: z.string(), wasBusy: z.boolean() }));
+export const boardRequests = z.array(z.object({ board: z.string(), userAgent: z.string(), wasBusy: z.boolean(), path: z.string() }));
 
 export const EMPTY_BOARD = '{"jobs":[],"meta":{"total":0}}';
 
-export async function startFakeGreenhouse(): Promise<{ url: string; close: () => Promise<void> }> {
+type BoardFeed = { path: RegExp; query: [string, string]; emptyBoard: string };
+
+const GREENHOUSE: BoardFeed = { path: /^\/v1\/boards\/([^/]+)\/jobs$/, query: ["content", "true"], emptyBoard: EMPTY_BOARD };
+const ASHBY: BoardFeed = { path: /^\/posting-api\/job-board\/([^/]+)$/, query: ["includeCompensation", "true"], emptyBoard: '{"jobs":[],"apiVersion":"1"}' };
+const LEVER: BoardFeed = { path: /^\/(?:v0|eu)\/postings\/([^/]+)$/, query: ["mode", "json"], emptyBoard: "[]" };
+
+export const startFakeGreenhouse = () => startFakeBoards(GREENHOUSE);
+export const startFakeAshby = () => startFakeBoards(ASHBY);
+export const startFakeLever = () => startFakeBoards(LEVER);
+
+async function startFakeBoards({ path, query: [parameter, value], emptyBoard }: BoardFeed): Promise<{ url: string; close: () => Promise<void> }> {
   const boards = new Map<string, z.infer<typeof boardBody>>();
-  let requests: z.infer<typeof greenhouseRequests> = [];
+  let requests: z.infer<typeof boardRequests> = [];
   let open = 0;
 
   const server = createServer(async (request, response) => {
@@ -39,16 +49,16 @@ export async function startFakeGreenhouse(): Promise<{ url: string; close: () =>
       boards.set(published.data.board, published.data);
       return send(200, "null");
     }
-    const board = /^\/v1\/boards\/([^/]+)\/jobs$/.exec(url.pathname)?.[1];
-    if (board === undefined || url.searchParams.get("content") !== "true") {
+    const board = path.exec(url.pathname)?.[1];
+    if (board === undefined || url.searchParams.get(parameter) !== value) {
       return send(400, '{"error":"unexpected request"}');
     }
-    requests.push({ board, userAgent: request.headers["user-agent"] ?? "", wasBusy: open > 0 });
+    requests.push({ board, userAgent: request.headers["user-agent"] ?? "", wasBusy: open > 0, path: url.pathname });
     open += 1;
     await new Promise((resolve) => setTimeout(resolve, 5));
     open -= 1;
     const published = boards.get(board);
-    send(published?.status ?? 200, published?.body ?? EMPTY_BOARD);
+    send(published?.status ?? 200, published?.body ?? emptyBoard);
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const { port } = server.address() as AddressInfo;

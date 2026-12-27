@@ -91,7 +91,7 @@ it("collects, rebuilds and counts a source added with its own file and one entry
 
   await notices.close();
   await hn.refuse();
-  await sql`truncate posts, greenhouse_jobs, post_extractions, skill_mentions, comment_extractions, comments, hiring_threads`;
+  await sql`truncate posts, greenhouse_jobs, ashby_jobs, lever_jobs, post_extractions, skill_mentions, comment_extractions, comments, hiring_threads`;
   await runWorkflow("rebuildCleanLayer", stack.client);
 
   expect(await readHome(url)).toEqual(expected);
@@ -144,7 +144,10 @@ it("leaves exactly one schedule per source when a worker starts against the prev
       return { name, workflowType: action.workflowType, args: action.args, collections: info.recentActions.length };
     }),
   );
-  expect(schedules).toEqual(SOURCES.map(({ name }) => ({ name, workflowType: "collectSource", args: [{ source: name }], collections: 0 })));
+  const isNewToThisRelease = (id: string) => previous.every(({ scheduleId }) => scheduleId !== id);
+  expect(schedules).toEqual(
+    SOURCES.map(({ name, schedule: { id } }) => ({ name, workflowType: "collectSource", args: [{ source: name }], collections: isNewToThisRelease(id) ? 1 : 0 })),
+  );
   const listed: string[] = [];
   for await (const { scheduleId } of stack.client.schedule.list()) {
     listed.push(scheduleId);

@@ -1,6 +1,8 @@
 import type { Page } from "playwright";
 import { expect, it } from "vitest";
+import { ASHBY_BOARDS } from "../src/lib/ashby-boards";
 import { GREENHOUSE_BOARDS } from "../src/lib/greenhouse-boards";
+import { LEVER_BOARDS } from "../src/lib/lever-boards";
 import { formatMonth } from "../src/lib/format";
 import { decideUkLocation, isTechJob } from "../src/lib/listing-rules";
 import { greenhouseBoard, type FixtureJob } from "./support/greenhouse-fixtures";
@@ -150,6 +152,96 @@ it("counts a source towards change once it has enough months in both halves", as
   ]);
 });
 
+const HALF_YEARS = [["Python.", "Rust."], ["Rust.", "Rust."]].map((texts) => Array.from({ length: 4 }, () => texts).flat());
+
+async function collectTwoLongReadPlaces(): Promise<void> {
+  await hn.publish(...Array.from({ length: 12 }, (_, index) => threadFrom(index, HALF_YEARS[index < 6 ? 0 : 1])).flat());
+  await greenhouse.publish(first.board, greenhouseBoard(first.board, [londonJob(1, "Python"), londonJob(2, "Rust")]));
+  await collectBothSources();
+  await sql`update posts set first_seen_at = ${monthsAgo(11)} where source = 'greenhouse'`;
+}
+
+async function readMovers(): Promise<string[][]> {
+  const page = await openPage("/");
+  const lists = ["Rising", "Falling"].map((name) => page.getByRole("region", { name }));
+  await lists[0].waitFor();
+  const movers = await Promise.all(lists.map((list) => list.getByRole("listitem").allInnerTexts()));
+  await page.context().close();
+  return movers;
+}
+
+async function countLines(path: string): Promise<number | undefined> {
+  const page = await openPage(path);
+  const line = await page.getByRole("figure", { name: "Share of posts by month" }).locator("path").getAttribute("d");
+  await page.context().close();
+  return line?.match(/M/g)?.length;
+}
+
+const changesOf = (skills: string[][]) => Object.fromEntries(skills.map(([skill, , change]) => [skill, change]));
+
+it("does not mistake a company that joins part-way for a change in demand", async () => {
+  await collectTwoLongReadPlaces();
+  const before = await homeFigures();
+  const moversBefore = await readMovers();
+  const joined = Array.from({ length: 10 }, (_, index) => londonJob(index + 1, "Python"));
+  await greenhouse.publish(second.board, greenhouseBoard(second.board, joined));
+
+  await runGreenhouseCollection();
+
+  const after = await homeFigures();
+  expect(before.skills).toEqual([
+    ["Rust", "50%", "▼ −40.0"],
+    ["Python", "50%", "▲ +40.0"],
+  ]);
+  expect(after.latest).toBe(`${labelOf(0)}, 20 posts`);
+  expect(after.skills.map(([skill, share]) => [skill, share])).toEqual([
+    ["Python", "75%"],
+    ["Rust", "25%"],
+  ]);
+  expect(changesOf(after.skills)).toEqual(changesOf(before.skills));
+  expect(moversBefore.map((skills) => skills.length)).toEqual([1, 1]);
+  expect(await readMovers()).toEqual(moversBefore);
+  expect(await countLines("/skills/python")).toBe(2);
+});
+
+it("does not mistake a company we stopped reading for a change in demand", async () => {
+  await collectTwoLongReadPlaces();
+  const before = await homeFigures();
+  await greenhouse.publish(second.board, greenhouseBoard(second.board, Array.from({ length: 10 }, (_, index) => londonJob(index + 1, "Kafka"))));
+  await runGreenhouseCollection();
+
+  await sql`update posts set first_seen_at = ${monthsAgo(11)}, last_seen_at = ${monthsAgo(4)} where source = 'greenhouse' and company = ${second.name}`;
+
+  const after = await homeFigures();
+  expect(after.latest).toBe(before.latest);
+  expect(changesOf(after.skills)).toEqual({ ...changesOf(before.skills), Kafka: "0.0" });
+});
+
+it("counts a company towards change once it has enough months in both halves", async () => {
+  await collectTwoLongReadPlaces();
+  await greenhouse.publish(second.board, greenhouseBoard(second.board, [londonJob(1, "Kafka"), londonJob(2, "Payroll", { title: "Accountant" })]));
+  await runGreenhouseCollection();
+
+  await sql`update posts set first_seen_at = ${monthsAgo(8)} where source = 'greenhouse' and company = ${second.name} and title = 'Accountant'`;
+
+  expect(changesOf((await homeFigures()).skills).Kafka).toBe("▲ +1.5");
+});
+
+it("keeps the trend line whole when a company too small to move the share joins", async () => {
+  await collectTwoLongReadPlaces();
+  await greenhouse.publish(second.board, greenhouseBoard(second.board, [londonJob(1, "Python")]));
+
+  await runGreenhouseCollection();
+
+  expect(await countLines("/skills/python")).toBe(1);
+});
+
+it("reads each company from one job board only", () => {
+  const names = [...GREENHOUSE_BOARDS, ...ASHBY_BOARDS, ...LEVER_BOARDS].map(({ name }) => name.toLowerCase());
+
+  expect(names.filter((name, index) => names.indexOf(name) !== index)).toEqual([]);
+});
+
 it("waits for every source before showing a new month", async () => {
   await hn.publish(...threadFrom(1, ["Python."]));
   await greenhouse.publish(first.board, greenhouseBoard(first.board, [londonJob(1, "Kafka")]));
@@ -213,7 +305,7 @@ it("rebuilds the same figures from saved responses", async () => {
   await publishBothSources();
   await collectBothSources();
   const requestsBefore = await greenhouse.requests();
-  await sql`truncate posts, greenhouse_jobs, post_extractions, skill_mentions, comment_extractions, comments, hiring_threads`;
+  await sql`truncate posts, greenhouse_jobs, ashby_jobs, lever_jobs, post_extractions, skill_mentions, comment_extractions, comments, hiring_threads`;
 
   await rebuildCleanLayer();
 

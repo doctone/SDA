@@ -1,4 +1,4 @@
-import { selectCountedPosts } from "../sources";
+import { selectCompaniesRead, selectCountedPosts, selectPlace } from "../sources";
 import { getSql } from "./db";
 import { readEnv } from "./env";
 import type { MentionClass } from "./extraction";
@@ -6,10 +6,11 @@ import { getShownExtractionVersion } from "./extraction-versions";
 import { SKILLS, type SkillDefinition } from "./skills";
 
 /** Months of data each half needs before the two are compared. */
-const MIN_MONTHS_PER_HALF = 3;
+export const MIN_MONTHS_PER_HALF = 3;
 /** Skills below this many posts in both halves are too noisy to call rising or falling. */
 export const MIN_POSTS_FOR_MOVERS = 10;
 const MOVERS_SHOWN = 5;
+const MAX_SHARE_FROM_CHANGED_PLACES = 0.1;
 
 export type MonthPoint = {
   /** YYYY-MM */
@@ -20,7 +21,7 @@ export type MonthPoint = {
   askedFor: number;
   /** Mentioned / postings, 0 to 1. Null when the month has not been collected. */
   share: number | null;
-  /** True when the mix of sources differs from the month before, so the two shares are not comparable. */
+  /** True when the places read differ too much from the month before for the two shares to be comparable. */
   startsNewLine: boolean;
 };
 
@@ -36,13 +37,16 @@ export type SkillTrends = {
   months: string[];
   comparedMonths: number;
   latestPostings: number;
-  changeLeavesOutSources: boolean;
+  changeLeavesOutPlaces: boolean;
   /** Ranked by share in the latest month. */
   skills: SkillTrend[];
 };
 
-type MonthRow = { source: string; month: string; postings: number };
-type CountRow = { source: string; month: string; skillKey: string; mentioned: number; askedFor: number };
+type MonthRow = { source: string; place: string; month: string; postings: number };
+type CompanyRow = { place: string; firstMonth: string; lastMonth: string };
+type CountRow = { month: string; skillKey: string; isComparable: boolean; mentioned: number; askedFor: number };
+
+type PlacesRead = Map<string, (month: string) => boolean>;
 
 function monthsEndingAt(latest: string, count: number): string[] {
   const [year, month] = latest.split("-").map(Number);
@@ -81,7 +85,7 @@ function toTrend(skill: SkillDefinition, points: MonthPoint[], comparablePoints:
 
 function groupSourcesByMonth(rows: MonthRow[]): Map<string, string[]> {
   const sources = new Map<string, string[]>();
-  rows.forEach(({ month, source }) => sources.set(month, [...(sources.get(month) ?? []), source].sort()));
+  rows.forEach(({ month, source }) => sources.set(month, [...new Set([...(sources.get(month) ?? []), source])].sort()));
   return sources;
 }
 
@@ -92,11 +96,30 @@ function findLatestMonth(sourcesByMonth: Map<string, string[]>): string | undefi
   return isWaiting ? previous : newest;
 }
 
-/** Sources with enough months in both halves. A source that joined part-way would look like a change in demand. */
-function findComparableSources(months: string[], sourcesByMonth: Map<string, string[]>): string[] {
-  const countMonths = (half: string[], source: string) => half.filter((month) => sourcesByMonth.get(month)?.includes(source)).length;
+function findPlacesRead(monthRows: MonthRow[], companyRows: CompanyRow[]): PlacesRead {
+  const companies = new Map(companyRows.map(({ place, firstMonth, lastMonth }) => [place, (month: string) => firstMonth <= month && month <= lastMonth]));
+  const reported = new Set(monthRows.map(({ place, month }) => `${place} ${month}`));
+  const places = new Set(monthRows.map(({ place }) => place));
+  return new Map([...places].map((place) => [place, companies.get(place) ?? ((month) => reported.has(`${place} ${month}`))]));
+}
+
+/** Places with enough months in both halves. One that joined or left part-way would look like a change in demand. */
+function findComparablePlaces(months: string[], placesRead: PlacesRead): string[] {
   const halves = splitInHalf(months);
-  return [...new Set([...sourcesByMonth.values()].flat())].filter((source) => halves.every((half) => countMonths(half, source) >= MIN_MONTHS_PER_HALF));
+  return [...placesRead].flatMap(([place, isRead]) => (halves.every((half) => half.filter(isRead).length >= MIN_MONTHS_PER_HALF) ? [place] : []));
+}
+
+function sumPostings(rows: MonthRow[]): number {
+  return rows.reduce((sum, { postings }) => sum + postings, 0);
+}
+
+function hasNewMix(month: string, previous: string, monthRows: MonthRow[], placesRead: PlacesRead, sourcesByMonth: Map<string, string[]>): boolean {
+  if (sourcesByMonth.get(month)?.join(" ") !== sourcesByMonth.get(previous)?.join(" ")) {
+    return true;
+  }
+  const shareFromPlacesNotReadIn = (other: string, rows: MonthRow[]) => sumPostings(rows.filter(({ place }) => !placesRead.get(place)?.(other))) / sumPostings(rows);
+  const rowsOf = (wanted: string) => monthRows.filter((row) => row.month === wanted);
+  return Math.max(shareFromPlacesNotReadIn(previous, rowsOf(month)), shareFromPlacesNotReadIn(month, rowsOf(previous))) > MAX_SHARE_FROM_CHANGED_PLACES;
 }
 
 /** Null until a first month has been collected. Months still being collected for the first time are left out. */
@@ -104,25 +127,16 @@ export async function getSkillTrends(): Promise<SkillTrends | null> {
   const sql = getSql();
   const version = await getShownExtractionVersion();
   const readPosts = sql`
-    select c.post_id, c.source, c.month
+    select c.post_id, c.source, c.month, ${selectPlace(sql)} as place
     from (${selectCountedPosts(sql)}) c
+    join posts p on p.id = c.post_id
     where exists (select 1 from post_extractions e where e.post_id = c.post_id and e.extraction_version = ${version})
   `;
-  const [monthRows, countRows] = await Promise.all([
+  const [monthRows, companyRows] = await Promise.all([
     sql<MonthRow[]>`
-      select source, month, count(*)::integer as postings from (${readPosts}) p group by source, month
+      select source, place, month, count(*)::integer as postings from (${readPosts}) r group by source, place, month
     `,
-    sql<CountRow[]>`
-      select
-        p.source,
-        p.month,
-        m.skill_key as "skillKey",
-        count(distinct p.post_id)::integer as mentioned,
-        (count(distinct p.post_id) filter (where m.mention_class in ('requested', 'preferred')))::integer as "askedFor"
-      from (${readPosts}) p
-      join skill_mentions m on m.post_id = p.post_id and m.extraction_version = ${version}
-      group by p.source, p.month, m.skill_key
-    `,
+    sql<CompanyRow[]>`select place, first_month as "firstMonth", last_month as "lastMonth" from (${selectCompaniesRead(sql)}) c`,
   ]);
   const sourcesByMonth = groupSourcesByMonth(monthRows);
   const latestMonth = findLatestMonth(sourcesByMonth);
@@ -131,16 +145,30 @@ export async function getSkillTrends(): Promise<SkillTrends | null> {
   }
 
   const months = monthsEndingAt(latestMonth, readEnv().HISTORY_MONTHS);
-  const allSources = [...new Set(monthRows.map((row) => row.source))];
-  const comparableSources = findComparableSources(months, sourcesByMonth);
-  const postingsOf = new Map(monthRows.map((row) => [`${row.source} ${row.month}`, row.postings]));
-  const countsOf = new Map(countRows.map((row) => [`${row.source} ${row.skillKey} ${row.month}`, row]));
-  const mixOf = (month: string | undefined) => (month === undefined ? undefined : sourcesByMonth.get(month)?.join(" "));
+  const placesRead = findPlacesRead(monthRows, companyRows);
+  const comparablePlaces = findComparablePlaces(months, placesRead);
+  const countRows = await sql<CountRow[]>`
+    select
+      r.month,
+      m.skill_key as "skillKey",
+      r.place = any(${comparablePlaces}) as "isComparable",
+      count(distinct r.post_id)::integer as mentioned,
+      (count(distinct r.post_id) filter (where m.mention_class in ('requested', 'preferred')))::integer as "askedFor"
+    from (${readPosts}) r
+    join skill_mentions m on m.post_id = r.post_id and m.extraction_version = ${version}
+    group by 1, 2, 3
+  `;
+  const countsOf = Map.groupBy(countRows, ({ skillKey, month }) => `${skillKey} ${month}`);
+  const isComparablePlace = new Set(comparablePlaces);
+  const comparableMonthRows = monthRows.filter(({ place }) => isComparablePlace.has(place));
+  const startsNewLine = months.map((month, index) => index === 0 || hasNewMix(month, months[index - 1], monthRows, placesRead, sourcesByMonth));
+  const countPostings = (rows: MonthRow[]) => months.map((month) => sumPostings(rows.filter((row) => row.month === month)));
+  const [allPostings, comparablePostings] = [monthRows, comparableMonthRows].map(countPostings);
 
-  const toPoints = (skillKey: string, sources: string[]): MonthPoint[] =>
+  const toPoints = (skillKey: string, postingsByMonth: number[], isIncluded: (count: CountRow) => boolean): MonthPoint[] =>
     months.map((month, index) => {
-      const postings = sources.reduce((sum, source) => sum + (postingsOf.get(`${source} ${month}`) ?? 0), 0);
-      const counts = sources.flatMap((source) => countsOf.get(`${source} ${skillKey} ${month}`) ?? []);
+      const postings = postingsByMonth[index];
+      const counts = (countsOf.get(`${skillKey} ${month}`) ?? []).filter(isIncluded);
       const mentioned = counts.reduce((sum, count) => sum + count.mentioned, 0);
       return {
         month,
@@ -148,20 +176,21 @@ export async function getSkillTrends(): Promise<SkillTrends | null> {
         mentioned,
         askedFor: counts.reduce((sum, count) => sum + count.askedFor, 0),
         share: postings === 0 ? null : mentioned / postings,
-        startsNewLine: mixOf(month) !== mixOf(months[index - 1]),
+        startsNewLine: startsNewLine[index],
       };
     });
 
-  const skills = SKILLS.map((skill) => toTrend(skill, toPoints(skill.key, allSources), toPoints(skill.key, comparableSources)))
+  const skills = SKILLS.map((skill) =>
+    toTrend(skill, toPoints(skill.key, allPostings, () => true), toPoints(skill.key, comparablePostings, ({ isComparable }) => isComparable)),
+  )
     .filter((skill) => countMentions(skill.points) > 0)
     .sort((a, b) => b.latest.mentioned - a.latest.mentioned || countMentions(b.points) - countMentions(a.points) || a.label.localeCompare(b.label));
 
-  const latestSources = sourcesByMonth.get(latestMonth) ?? [];
   return {
     months,
     comparedMonths: months.length / 2,
-    latestPostings: allSources.reduce((sum, source) => sum + (postingsOf.get(`${source} ${latestMonth}`) ?? 0), 0),
-    changeLeavesOutSources: comparableSources.length > 0 && latestSources.some((source) => !comparableSources.includes(source)),
+    latestPostings: allPostings[allPostings.length - 1],
+    changeLeavesOutPlaces: comparablePlaces.length > 0 && monthRows.some(({ place, month }) => month === latestMonth && !isComparablePlace.has(place)),
     skills,
   };
 }
