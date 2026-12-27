@@ -91,7 +91,7 @@ it("collects, rebuilds and counts a source added with its own file and one entry
 
   await notices.close();
   await hn.refuse();
-  await sql`truncate posts, greenhouse_jobs, post_extractions, skill_mentions, comment_extractions, comments, hiring_threads`;
+  await sql`truncate posts, greenhouse_jobs, board_jobs, post_extractions, skill_mentions, comment_extractions, comments, hiring_threads`;
   await runWorkflow("rebuildCleanLayer", stack.client);
 
   expect(await readHome(url)).toEqual(expected);
@@ -137,6 +137,8 @@ it("leaves exactly one schedule per source when a worker starts against the prev
   await stack.startWorker();
   await stack.stopProcesses();
   await stack.startWorker();
+  const isNew = (id: string) => previous.every(({ scheduleId }) => scheduleId !== id);
+  await Promise.all(SOURCES.filter(({ schedule }) => isNew(schedule.id)).map(({ schedule }) => firstCollectionFinished(stack.client, schedule.id)));
 
   const schedules = await Promise.all(
     SOURCES.map(async ({ name, schedule }) => {
@@ -144,7 +146,7 @@ it("leaves exactly one schedule per source when a worker starts against the prev
       return { name, workflowType: action.workflowType, args: action.args, collections: info.recentActions.length };
     }),
   );
-  expect(schedules).toEqual(SOURCES.map(({ name }) => ({ name, workflowType: "collectSource", args: [{ source: name }], collections: 0 })));
+  expect(schedules).toEqual(SOURCES.map(({ name, schedule }) => ({ name, workflowType: "collectSource", args: [{ source: name }], collections: isNew(schedule.id) ? 1 : 0 })));
   const listed: string[] = [];
   for await (const { scheduleId } of stack.client.schedule.list()) {
     listed.push(scheduleId);

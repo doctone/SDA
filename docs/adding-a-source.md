@@ -7,8 +7,9 @@ again and counting all go through it. The reasoning is in
 
 ## Steps
 
-1. Write `src/sources/<name>.ts`, exporting a `Source`. `greenhouse.ts` is the simpler
-   example. `hn.ts` shows a source whose parts list items that each need a request.
+1. Write `src/sources/<name>.ts`, exporting a `Source`. For a hiring system where each
+   company has a board, describe it as a `JobBoardSystem`, as `src/lib/ashby.ts` does, and pass
+   it to `createJobBoardSource`. `hn.ts` shows a source whose parts list items that each need a request.
 2. Add it to `SOURCES` in `src/sources/index.ts`.
 3. If it needs a table for details only it has, add a migration in `db/migrations/`. Many
    sources need none.
@@ -24,6 +25,7 @@ On its next start the worker creates the schedule and runs the first collection.
 | `name` | Saved with every raw response and post, so it must never change. |
 | `schedule` | The Temporal schedule ID and cron. Changing the ID leaves the old schedule running, so delete the old one in Temporal. |
 | `stepLimits` | The time limit, heartbeat limit and number of attempts for each step. Call `heartbeat` more often than the heartbeat limit, or set it to the time limit. |
+| `isComparedByCompany` | Optional. Set it when each company joins on its own date, as on job boards. Change then leaves out companies we have not read for long enough. Without it, the whole source is compared as one. |
 | `findPartsToCollect` | The parts to fetch now, such as threads or job boards. A source that can go back returns up to `historyMonths` months, and leaves out months it already has in full. |
 | `collectPart` | Fetches one part, saves the response before reading it, and builds posts. Returns the items that need a request of their own, or an empty list. |
 | `findSavedParts`, `rebuildPart` | The same posts, built from saved responses. These never use the network. |
@@ -36,7 +38,8 @@ Throw `PermanentSourceError` when trying again would not help, such as a board t
 exist. Any other error is tried again. The shared helpers are in `src/lib/raw-responses.ts`
 (saving and reading responses) and `src/lib/posts.ts` (storing posts and their skills).
 
-Rules that belong to one source stay with it. Greenhouse's UK and tech rules are an example.
+Rules that belong to one source stay with it. The UK and tech rules in `src/lib/listing-rules.ts`
+are shared by every job board.
 
 ## History
 

@@ -33,6 +33,7 @@ export type Source = {
   name: string;
   schedule: { id: string; cron: string };
   stepLimits: StepLimits;
+  isComparedByCompany?: boolean;
 
   findPartsToCollect: (options: { historyMonths: number }, context: SourceContext) => Promise<string[]>;
   collectPart: (part: string, run: RunKey, context: SourceContext) => Promise<string[]>;

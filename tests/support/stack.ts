@@ -58,7 +58,7 @@ export async function buildAppWithMadeUpSource(): Promise<{ root: string; remove
 
   const listFile = path.join(root, "src/sources/index.ts");
   const list = await readFile(listFile, "utf8");
-  const extended = list.replace("[hnSource, greenhouseSource]", "[hnSource, greenhouseSource, madeUpSource]");
+  const extended = list.replace("leverSource]", "leverSource, madeUpSource]");
   if (extended === list) {
     throw new Error("The list of sources has changed, so the made-up source could not be added");
   }
