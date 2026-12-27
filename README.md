@@ -35,7 +35,11 @@ A second schedule, `collect-greenhouse-boards`, saves the open jobs of the compa
 `src/lib/greenhouse-boards.ts` on Tuesdays at 06:00 UTC. The UK tech jobs
 among them count towards the same figures as HN posts: see
 [ADR 4](docs/adr/0004-one-set-of-figures.md). Which jobs count is decided in
-`src/lib/listing-rules.ts`; after changing it, start the `buildSavedGreenhouseBoards` workflow to apply it to saved jobs.
+`src/lib/listing-rules.ts`; after changing it, start the `rebuildSource` workflow with the input
+`{"source": "greenhouse"}` to apply it to saved jobs.
+
+`HISTORY_MONTHS` in `src/lib/env.ts` sets how many months are collected and shown. To read
+posts from somewhere new, see [Adding a source](docs/adding-a-source.md).
 
 To remove one post, or everything from one author, and stop it being collected again:
 

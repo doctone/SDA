@@ -1,54 +1,52 @@
-export type IngestHiringThreadInput = {
-  threadId: number;
+import type { CollectedItemBatch, ItemBatch, PartResult, RunKey, StepLimits } from "../sources/source";
+
+export type SourceInput = {
+  source: string;
 };
 
-export type ThreadSummary = {
-  threadId: number;
-  title: string;
-  commentIds: number[];
+export type SourceParts = {
+  parts: string[];
+  hasItems: boolean;
+  stepLimits: StepLimits;
 };
 
-export type RunKey = {
-  workflowId: string;
-  runId: string;
+export type PartInput = SourceInput & {
+  part: string;
 };
 
-export type CommentBatchInput = RunKey & {
-  threadId: number;
-  commentIds: number[];
-  processedBefore: number;
+export type CollectPartWorkflowInput = PartInput & {
+  stepLimits: StepLimits;
 };
 
-export type CommentBatchResult = {
-  processed: number;
+export type CollectPartInput = PartInput & {
+  run: RunKey;
 };
 
-export type RebuildCommentBatchInput = {
-  threadId: number;
-  commentIds: number[];
+export type CollectItemsInput = SourceInput & CollectedItemBatch;
+
+export type RebuildItemsInput = SourceInput & ItemBatch;
+
+export type FinishPartInput = SourceInput & PartResult & {
+  run: RunKey;
 };
 
 export type ReadStoredPostsInput = {
   version: string;
 };
 
-export type GreenhouseBoardInput = {
-  board: string;
+export type ReadStoredPostsResult = {
+  processed: number;
 };
 
-export const COMMENT_BATCH_SIZE = 25;
+export const ITEMS_PER_BATCH = 25;
 
-/** Hiring threads are monthly, so this is also the number of months collected. */
-export const THREADS_TO_COLLECT = 12;
-
-/** Posts keep arriving for weeks. A run started this long after the thread opened is final. */
-export const THREAD_SETTLED_AFTER_DAYS = 35;
-
-export function workflowIdForThread(threadId: number): string {
-  return `ingest-thread-${threadId}`;
+export function workflowIdForPart(source: string, part: string): string {
+  return `collect-${source}-${part}`;
 }
 
-export const GREENHOUSE_BUILD_WORKFLOW_ID = "build-greenhouse-posts";
+export function workflowIdForBuild(source: string): string {
+  return `build-${source}-posts`;
+}
 
 export function workflowIdForReading(version: string): string {
   return `read-stored-posts-${version}`;

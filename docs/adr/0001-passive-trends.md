@@ -17,6 +17,5 @@ Date: 2026-12-23. Status: accepted.
 ## Consequences
 
 - A year is too short to separate seasonal swings from real change. Raising
-  `THREADS_TO_COLLECT` and `TREND_MONTHS` extends it, and the next weekly
-  collection loads the missing months.
+  `HISTORY_MONTHS` extends it, and the next weekly collection loads the missing months.
 - Runs are inspected in Temporal, not in the app.

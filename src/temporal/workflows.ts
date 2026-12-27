@@ -1,77 +1,85 @@
-import { ActivityFailure, ApplicationFailure, executeChild, log, proxyActivities, workflowInfo } from "@temporalio/workflow";
-import type * as activities from "./activities";
-import { COMMENT_BATCH_SIZE, workflowIdForThread, type IngestHiringThreadInput, type ReadStoredPostsInput } from "./shared";
+import { ApplicationFailure, executeChild, log, patched, proxyActivities, workflowInfo } from "@temporalio/workflow";
+import type { StepLimits } from "../sources/source";
+import { describeFailure } from "./failure";
+import { rebuildEverySavedResponse } from "./previous-workflows";
+import { ITEMS_PER_BATCH, workflowIdForPart, type CollectPartWorkflowInput, type ReadStoredPostsInput, type SourceInput } from "./shared";
+import type * as activities from "./source-activities";
 
-const {
-  findThreadsToIngest,
-  recordRunStarted,
-  fetchAndStoreThread,
-  ingestCommentBatch,
-  recordRunFinished,
-  recordRunFailed,
-  readStoredPostBatch,
-  finishExtractionVersion,
-  findSavedThreads,
-  rebuildThread,
-  rebuildCommentBatch,
-} = proxyActivities<typeof activities>({
+export { buildSavedGreenhouseBoards, collectGreenhouseBoards, collectHiringThreads, ingestHiringThread } from "./previous-workflows";
+
+const { listSources, findPartsToCollect, finishPart, findSavedParts, readStoredPostBatch, finishExtractionVersion } = proxyActivities<typeof activities>({
   startToCloseTimeout: "5 minutes",
   heartbeatTimeout: "1 minute",
   retry: { maximumAttempts: 8 },
 });
 
-const { listGreenhouseBoards, collectGreenhouseBoard, findSavedGreenhouseBoards, rebuildGreenhouseBoard } = proxyActivities<typeof activities>({
-  startToCloseTimeout: "3 minutes",
-  retry: { maximumAttempts: 4 },
-});
-
-/** Started by the weekly schedule. Threads run one at a time to go easy on the HN API. */
-export async function collectHiringThreads(): Promise<void> {
-  const failed: number[] = [];
-  for (const threadId of await findThreadsToIngest()) {
-    try {
-      await executeChild(ingestHiringThread, { workflowId: workflowIdForThread(threadId), args: [{ threadId }] });
-    } catch (error) {
-      log.error("thread ingestion failed", { threadId, error });
-      failed.push(threadId);
-    }
-  }
-  if (failed.length > 0) {
-    throw ApplicationFailure.nonRetryable(`Could not ingest threads: ${failed.join(", ")}`);
-  }
+function limitedActivities({ timeoutMs, heartbeatTimeoutMs, maximumAttempts }: StepLimits) {
+  return proxyActivities<typeof activities>({
+    startToCloseTimeout: timeoutMs,
+    heartbeatTimeout: heartbeatTimeoutMs,
+    retry: { maximumAttempts },
+  });
 }
 
-export async function collectGreenhouseBoards(): Promise<void> {
+export async function collectSource({ source }: SourceInput): Promise<void> {
   const failed: string[] = [];
-  for (const board of await listGreenhouseBoards()) {
+  const { parts, hasItems, stepLimits } = await findPartsToCollect({ source });
+  const { collectPart } = limitedActivities(stepLimits);
+  const { workflowId, runId } = workflowInfo();
+  for (const part of parts) {
     try {
-      await collectGreenhouseBoard({ board });
+      if (hasItems) {
+        await executeChild(collectPartWithItems, { workflowId: workflowIdForPart(source, part), args: [{ source, part, stepLimits }] });
+      } else {
+        await collectPart({ source, part, run: { workflowId, runId } });
+      }
     } catch (error) {
-      log.error("board collection failed", { board, error });
-      failed.push(board);
+      log.error("collection failed", { source, part, error });
+      failed.push(part);
     }
   }
   if (failed.length > 0) {
-    throw ApplicationFailure.nonRetryable(`Could not collect boards: ${failed.join(", ")}`);
+    throw ApplicationFailure.nonRetryable(`Could not collect from ${source}: ${failed.join(", ")}`);
   }
 }
 
-export async function ingestHiringThread({ threadId }: IngestHiringThreadInput): Promise<void> {
+export async function collectPartWithItems({ source, part, stepLimits }: CollectPartWorkflowInput): Promise<void> {
+  const { collectPart, collectItems } = limitedActivities(stepLimits);
   const { workflowId, runId } = workflowInfo();
-  const runKey = { workflowId, runId };
-  await recordRunStarted({ ...runKey, threadId });
+  const run = { workflowId, runId };
+  let processed = 0;
   try {
-    const thread = await fetchAndStoreThread({ ...runKey, threadId });
-    let processed = 0;
-    for (let start = 0; start < thread.commentIds.length; start += COMMENT_BATCH_SIZE) {
-      const batch = thread.commentIds.slice(start, start + COMMENT_BATCH_SIZE);
-      const result = await ingestCommentBatch({ ...runKey, threadId, commentIds: batch, processedBefore: processed });
-      processed += result.processed;
+    const items = await collectPart({ source, part, run });
+    for (let start = 0; start < items.length; start += ITEMS_PER_BATCH) {
+      const batch = items.slice(start, start + ITEMS_PER_BATCH);
+      await collectItems({ source, part, items: batch, run, processedBefore: processed });
+      processed += batch.length;
     }
-    await recordRunFinished({ ...runKey, processed });
+    await finishPart({ source, run, processed, error: null });
   } catch (error) {
-    await recordRunFailed({ ...runKey, error: describeFailure(error) });
+    await finishPart({ source, run, processed, error: describeFailure(error) });
     throw error;
+  }
+}
+
+export async function rebuildSource({ source }: SourceInput): Promise<void> {
+  const { parts, stepLimits } = await findSavedParts({ source });
+  const { rebuildPart, rebuildItems } = limitedActivities(stepLimits);
+  for (const part of parts) {
+    const items = await rebuildPart({ source, part });
+    for (let start = 0; start < items.length; start += ITEMS_PER_BATCH) {
+      await rebuildItems({ source, part, items: items.slice(start, start + ITEMS_PER_BATCH) });
+    }
+  }
+}
+
+export async function rebuildCleanLayer(): Promise<void> {
+  if (!patched("rebuild-by-source")) {
+    await rebuildEverySavedResponse();
+    return;
+  }
+  for (const source of await listSources()) {
+    await rebuildSource({ source });
   }
 }
 
@@ -81,27 +89,4 @@ export async function readStoredPosts({ version }: ReadStoredPostsInput): Promis
     ({ processed } = await readStoredPostBatch({ version }));
   } while (processed > 0);
   await finishExtractionVersion({ version });
-}
-
-export async function rebuildCleanLayer(): Promise<void> {
-  for (const threadId of await findSavedThreads()) {
-    const commentIds = await rebuildThread({ threadId });
-    for (let start = 0; start < commentIds.length; start += COMMENT_BATCH_SIZE) {
-      await rebuildCommentBatch({ threadId, commentIds: commentIds.slice(start, start + COMMENT_BATCH_SIZE) });
-    }
-  }
-  await buildSavedGreenhouseBoards();
-}
-
-export async function buildSavedGreenhouseBoards(): Promise<void> {
-  for (const board of await findSavedGreenhouseBoards()) {
-    await rebuildGreenhouseBoard({ board });
-  }
-}
-
-function describeFailure(error: unknown): string {
-  if (error instanceof ActivityFailure && error.cause) {
-    return error.cause.message;
-  }
-  return error instanceof Error ? error.message : String(error);
 }

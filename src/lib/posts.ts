@@ -1,11 +1,9 @@
 import type { TransactionSql } from "postgres";
+import { getSql } from "./db";
 import { EXTRACTION_VERSION, extractSkillMentions } from "./extraction";
-import { hnItemUrl } from "./hn";
-
-export type PostSource = "hn" | "greenhouse";
 
 export type Post = {
-  source: PostSource;
+  source: string;
   sourceId: string;
   company: string;
   title: string;
@@ -56,23 +54,7 @@ export async function storePosts(tx: TransactionSql, posts: Post[]): Promise<Map
   return ids;
 }
 
-export function toHnPost(commentId: number, text: string, { postedAt, firstSeenAt, lastSeenAt }: Pick<Post, "postedAt" | "firstSeenAt" | "lastSeenAt">): Post {
-  const header = text.split("\n")[0] ?? "";
-  return {
-    source: "hn",
-    sourceId: String(commentId),
-    company: header.split("|")[0].trim(),
-    title: header,
-    text,
-    location: null,
-    link: hnItemUrl(commentId),
-    postedAt,
-    firstSeenAt,
-    lastSeenAt,
-  };
-}
-
-export async function deletePosts(tx: TransactionSql, source: PostSource, sourceIds: string[]): Promise<void> {
+export async function deletePosts(tx: TransactionSql, source: string, sourceIds: string[]): Promise<void> {
   await tx`delete from posts where source = ${source} and source_id = any(${sourceIds})`;
 }
 
@@ -98,4 +80,27 @@ export async function storePostMentions(tx: TransactionSql, posts: { id: string;
       on conflict do nothing
     `;
   }
+}
+
+export async function findUnreadPostsFrom(source: string, limit: number): Promise<string[]> {
+  const sql = getSql();
+  const rows = await sql<{ id: string }[]>`
+    select p.id
+    from posts p
+    where p.source = ${source}
+      and not exists (
+        select 1 from post_extractions e
+        where e.post_id = p.id and e.extraction_version = ${EXTRACTION_VERSION}
+      )
+    order by p.id
+    limit ${limit}
+  `;
+  return rows.map((row) => row.id);
+}
+
+export async function readPostsAsStored(ids: string[]): Promise<void> {
+  const sql = getSql();
+  await sql.begin(async (tx) => {
+    await storePostMentions(tx, await tx<{ id: string; text: string }[]>`select id, text from posts where id = any(${ids}::bigint[]) order by id`);
+  });
 }
