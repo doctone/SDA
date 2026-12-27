@@ -12,6 +12,7 @@ export type Post = {
   text: string;
   location: string | null;
   link: string;
+  postedAt: Date;
   firstSeenAt: Date;
   lastSeenAt: Date;
 };
@@ -33,6 +34,7 @@ export async function storePosts(tx: TransactionSql, posts: Post[]): Promise<Map
       text: post.text,
       location: post.location,
       link: post.link,
+      posted_at: post.postedAt,
       first_seen_at: post.firstSeenAt,
       last_seen_at: post.lastSeenAt,
     }));
@@ -44,6 +46,7 @@ export async function storePosts(tx: TransactionSql, posts: Post[]): Promise<Map
         text = excluded.text,
         location = excluded.location,
         link = excluded.link,
+        posted_at = excluded.posted_at,
         first_seen_at = least(posts.first_seen_at, excluded.first_seen_at),
         last_seen_at = excluded.last_seen_at
       returning id, source_id as "sourceId"
@@ -53,7 +56,7 @@ export async function storePosts(tx: TransactionSql, posts: Post[]): Promise<Map
   return ids;
 }
 
-export function toHnPost(commentId: number, text: string, { firstSeenAt, lastSeenAt }: Pick<Post, "firstSeenAt" | "lastSeenAt">): Post {
+export function toHnPost(commentId: number, text: string, { postedAt, firstSeenAt, lastSeenAt }: Pick<Post, "postedAt" | "firstSeenAt" | "lastSeenAt">): Post {
   const header = text.split("\n")[0] ?? "";
   return {
     source: "hn",
@@ -63,6 +66,7 @@ export function toHnPost(commentId: number, text: string, { firstSeenAt, lastSee
     text,
     location: null,
     link: hnItemUrl(commentId),
+    postedAt,
     firstSeenAt,
     lastSeenAt,
   };

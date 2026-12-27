@@ -20,6 +20,7 @@ const extractionState = async () => ({
 async function moveStoredPostsToOldVersion(): Promise<void> {
   await sql`update skill_mentions set extraction_version = ${OLD_VERSION}`;
   await sql`update comment_extractions set extraction_version = ${OLD_VERSION}`;
+  await sql`update post_extractions set extraction_version = ${OLD_VERSION}`;
   await sql`update extraction_versions set version = ${OLD_VERSION}`;
 }
 

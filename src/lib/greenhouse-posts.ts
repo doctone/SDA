@@ -9,30 +9,16 @@ import { withStorageLock } from "./raw-responses";
 
 const SOURCE = "greenhouse";
 
-type SavedJob = { sourceId: string; body: string; firstSeenAt: Date; lastSeenAt: Date; isOpen: boolean };
+type SavedJob = { sourceId: string; body: string; firstSeenAt: Date; lastSeenAt: Date };
 
 async function readSavedJobs(tx: TransactionSql, board: string): Promise<SavedJob[]> {
   return tx<SavedJob[]>`
-    with latest_board as (
-      select case when f.http_status = 404 then '{}'::bigint[] else r.part_ids end as part_ids
-      from raw_fetches f
-      join raw_responses r on r.id = f.response_id
-      where r.source = ${SOURCE} and r.kind = 'board' and r.source_id = ${board}
-        and (f.http_status = 404 or (f.http_status between 200 and 299 and r.part_ids is not null))
-      order by f.id desc
-      limit 1
-    ),
-    jobs as (
-      select id, source_id, body, last_seen_at,
-        id = any(coalesce((select part_ids from latest_board), '{}')) as is_open,
-        min(first_seen_at) over (partition by source_id) as first_seen_at
-      from raw_responses
-      where source = ${SOURCE} and kind = 'job' and source_id like ${`${board}/%`}
-    )
     select distinct on (source_id)
-      source_id as "sourceId", body, first_seen_at as "firstSeenAt", last_seen_at as "lastSeenAt", is_open as "isOpen"
-    from jobs
-    order by source_id, is_open desc, last_seen_at desc, id desc
+      source_id as "sourceId", body, last_seen_at as "lastSeenAt",
+      min(first_seen_at) over (partition by source_id) as "firstSeenAt"
+    from raw_responses
+    where source = ${SOURCE} and kind = 'job' and source_id like ${`${board}/%`}
+    order by source_id, last_seen_at desc, id desc
   `;
 }
 
@@ -50,8 +36,8 @@ export async function buildGreenhousePosts(board: string): Promise<{ unreadable:
   const boardName = GREENHOUSE_BOARDS.find((candidate) => candidate.board === board)?.name ?? board;
   return withStorageLock(async (tx) => {
     const unreadable: string[] = [];
-    const built: { post: Post; details: { in_uk: string; is_tech: boolean; is_open: boolean } }[] = [];
-    for (const { sourceId, body, firstSeenAt, lastSeenAt, isOpen } of await readSavedJobs(tx, board)) {
+    const built: { post: Post; details: { in_uk: string; is_tech: boolean } }[] = [];
+    for (const { sourceId, body, firstSeenAt, lastSeenAt } of await readSavedJobs(tx, board)) {
       const job = parseGreenhouseJob(body);
       if (job === null) {
         unreadable.push(sourceId);
@@ -68,13 +54,13 @@ export async function buildGreenhousePosts(board: string): Promise<{ unreadable:
           text: greenhouseHtmlToPlainText(job.content),
           location: location === "" ? null : location,
           link: job.absolute_url,
+          postedAt: job.first_published ? new Date(job.first_published) : firstSeenAt,
           firstSeenAt,
           lastSeenAt,
         },
         details: {
           in_uk: decideUkLocation(location, offices),
           is_tech: isTechJob(job.title, job.departments.map((department) => department.name)),
-          is_open: isOpen,
         },
       });
     }
@@ -87,13 +73,7 @@ export async function buildGreenhousePosts(board: string): Promise<{ unreadable:
     for (const batch of inBatches(stored)) {
       await tx`
         insert into greenhouse_jobs ${tx(batch.map(({ id, details }) => ({ post_id: id, board, ...details })))}
-        on conflict (post_id) do update set in_uk = excluded.in_uk, is_tech = excluded.is_tech, is_open = excluded.is_open
-      `;
-    }
-    if (unreadable.length > 0) {
-      await tx`
-        update greenhouse_jobs set is_open = false
-        where post_id in (select id from posts where source = ${SOURCE} and source_id = any(${unreadable}))
+        on conflict (post_id) do update set in_uk = excluded.in_uk, is_tech = excluded.is_tech
       `;
     }
     const changed = stored.filter(({ post }) => readTexts.get(post.sourceId) !== post.text);

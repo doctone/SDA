@@ -7,7 +7,7 @@ One page per skill: its latest share and change, a chart of share by month, the 
 - `skill-summary` shows the latest share, the change, and how many posts mention it and clearly ask for it.
 - `skill-chart` draws share by month from zero, with a break at any month that has not been collected.
 - `skill-figures` opens a table of month, share, posts mentioning it and all posts.
-- `skill-quotes` lists the latest 50 posts, newest first, one quote each, with the skill in `mark` and a link to HN.
+- `skill-quotes` lists the latest 50 posts, newest first, one quote each, with the skill in `mark` and a link to the original post.
 - `skill-none` shows `No posts mention <Skill> in the months collected so far.`
 - `skill-unknown` shows the not-found page for a key that is not in `src/lib/skills.ts`.
 
@@ -19,7 +19,7 @@ One page per skill: its latest share and change, a chart of share by month, the 
 
 - **Summary and chart.** After one thread completes, `$V screenshot /skills/python "$D/skill-python.png"`.
 - **Figures.** Press `Monthly figures` and save the table text as JSON. Compare a month with `$V db <thread-id> "$D"`.
-- **Quotes.** Follow the first quote's link and confirm the text is in that HN comment.
+- **Quotes.** Follow the first quote's link and confirm the text is in that post.
 
 ## Gotchas
 

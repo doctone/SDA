@@ -10,6 +10,7 @@ const boardSchema = z.object({ jobs: z.array(z.object({ id: z.number().int() }))
 
 const jobSchema = z.object({
   title: z.string(),
+  first_published: z.iso.datetime({ offset: true }).nullish(),
   absolute_url: z.url({ protocol: /^https?$/ }),
   content: z.string().default(""),
   location: z.object({ name: z.string().nullish() }).nullish(),

@@ -26,7 +26,8 @@ Three layers, each built only from the one before:
 - **Raw is only added to, except for removals.** Removing a post or an author deletes
   it from every layer. `removals` keeps the post ID or username, and nothing else, so
   it is not collected again.
-- **Each source keeps its own trend.** Sources differ in who posts and how often, so
+- **Each source keeps its own trend.** Replaced by [ADR 4](0004-one-set-of-figures.md).
+  Sources differ in who posts and how often, so
   adding their counts together would show a change of mix as a change in demand. Raw
   rows name their source, and shares are never pooled across sources.
 - **A response that lists many records is stored in parts.** Greenhouse sends a whole
@@ -40,8 +41,8 @@ Three layers, each built only from the one before:
 
 ## Consequences
 
-- `comments` still holds its own copy of the text, because the home and skill pages read
-  it. It can be dropped in a later release, once they read `posts`.
+- `comments` still holds its own copy of the text, so the previous release keeps working
+  while this one deploys. A later release can drop it.
 - `comment_versions` stays. It holds text from before raw storage that HN no longer
   has, so it no longer depends on `comments` and survives emptying the clean layer.
 - `ingestion_runs` is a log of what was collected. It cannot be rebuilt from raw, and

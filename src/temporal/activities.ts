@@ -193,7 +193,7 @@ async function buildComment(threadId: number, commentId: number): Promise<void> 
     if (postingText === null) {
       await deletePosts(tx, "hn", [String(commentId)]);
     } else {
-      await storePosts(tx, [toHnPost(commentId, postingText, { firstSeenAt: firstFetchedAt, lastSeenAt: latest.lastFetchedAt })]);
+      await storePosts(tx, [toHnPost(commentId, postingText, { postedAt: postedAt ?? firstFetchedAt, firstSeenAt: firstFetchedAt, lastSeenAt: latest.lastFetchedAt })]);
     }
     await storeMentions(tx, commentId, postingText);
   });
@@ -307,8 +307,8 @@ export async function readStoredPostBatch({ version }: ReadStoredPostsInput): Pr
   let processed = 0;
   for (const commentId of await findUnreadPostIds(COMMENT_BATCH_SIZE)) {
     await sql.begin(async (tx) => {
-      const [comment] = await tx<{ postingText: string | null; firstSeenAt: Date; lastSeenAt: Date }[]>`
-        select case when eligibility = 'posting' then text_plain end as "postingText", first_fetched_at as "firstSeenAt", last_fetched_at as "lastSeenAt"
+      const [comment] = await tx<{ postingText: string | null; postedAt: Date; firstSeenAt: Date; lastSeenAt: Date }[]>`
+        select case when eligibility = 'posting' then text_plain end as "postingText", coalesce(posted_at, first_fetched_at) as "postedAt", first_fetched_at as "firstSeenAt", last_fetched_at as "lastSeenAt"
         from comments where id = ${commentId}
         for update
       `;
