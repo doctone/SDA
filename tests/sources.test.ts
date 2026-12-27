@@ -213,7 +213,7 @@ it("rebuilds the same figures from saved responses", async () => {
   await publishBothSources();
   await collectBothSources();
   const requestsBefore = await greenhouse.requests();
-  await sql`truncate posts, greenhouse_jobs, post_extractions, skill_mentions, comment_extractions, comments, hiring_threads`;
+  await sql`truncate posts, greenhouse_jobs, ashby_jobs, lever_jobs, post_extractions, skill_mentions, comment_extractions, comments, hiring_threads`;
 
   await rebuildCleanLayer();
 

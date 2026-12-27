@@ -4,13 +4,25 @@ import { z } from "zod";
 
 const boardBody = z.object({ board: z.string(), body: z.string(), status: z.number().int() });
 
-export const greenhouseRequests = z.array(z.object({ board: z.string(), userAgent: z.string(), wasBusy: z.boolean() }));
+export const boardRequests = z.array(z.object({ board: z.string(), path: z.string(), userAgent: z.string(), wasBusy: z.boolean() }));
 
-export const EMPTY_BOARD = '{"jobs":[],"meta":{"total":0}}';
+export const EMPTY_BOARDS = {
+  greenhouse: '{"jobs":[],"meta":{"total":0}}',
+  ashby: '{"jobs":[],"apiVersion":"1"}',
+  lever: "[]",
+};
 
-export async function startFakeGreenhouse(): Promise<{ url: string; close: () => Promise<void> }> {
+export type FakeSystem = keyof typeof EMPTY_BOARDS;
+
+const BOARD_PATHS: Record<FakeSystem, RegExp> = {
+  greenhouse: /^\/v1\/boards\/([^/?]+)\/jobs\?content=true$/,
+  ashby: /^\/posting-api\/job-board\/([^/?]+)$/,
+  lever: /^(?:\/eu)?\/v0\/postings\/([^/?]+)\?mode=json$/,
+};
+
+export async function startFakeJobBoards(system: FakeSystem): Promise<{ url: string; close: () => Promise<void> }> {
   const boards = new Map<string, z.infer<typeof boardBody>>();
-  let requests: z.infer<typeof greenhouseRequests> = [];
+  let requests: z.infer<typeof boardRequests> = [];
   let open = 0;
 
   const server = createServer(async (request, response) => {
@@ -39,16 +51,16 @@ export async function startFakeGreenhouse(): Promise<{ url: string; close: () =>
       boards.set(published.data.board, published.data);
       return send(200, "null");
     }
-    const board = /^\/v1\/boards\/([^/]+)\/jobs$/.exec(url.pathname)?.[1];
-    if (board === undefined || url.searchParams.get("content") !== "true") {
+    const board = BOARD_PATHS[system].exec(request.url ?? "/")?.[1];
+    if (board === undefined) {
       return send(400, '{"error":"unexpected request"}');
     }
-    requests.push({ board, userAgent: request.headers["user-agent"] ?? "", wasBusy: open > 0 });
+    requests.push({ board, path: url.pathname, userAgent: request.headers["user-agent"] ?? "", wasBusy: open > 0 });
     open += 1;
     await new Promise((resolve) => setTimeout(resolve, 5));
     open -= 1;
     const published = boards.get(board);
-    send(published?.status ?? 200, published?.body ?? EMPTY_BOARD);
+    send(published?.status ?? 200, published?.body ?? EMPTY_BOARDS[system]);
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const { port } = server.address() as AddressInfo;

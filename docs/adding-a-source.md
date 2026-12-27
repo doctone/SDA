@@ -7,8 +7,9 @@ again and counting all go through it. The reasoning is in
 
 ## Steps
 
-1. Write `src/sources/<name>.ts`, exporting a `Source`. `greenhouse.ts` is the simpler
-   example. `hn.ts` shows a source whose parts list items that each need a request.
+1. Write `src/sources/<name>.ts`, exporting a `Source`. For a hiring system with one board per
+   company, describe its feed as a `JobBoardSystem`, as `src/lib/lever.ts` does, and pass it to
+   `createJobBoardSource`. `hn.ts` shows a source whose parts list items that each need a request.
 2. Add it to `SOURCES` in `src/sources/index.ts`.
 3. If it needs a table for details only it has, add a migration in `db/migrations/`. Many
    sources need none.
@@ -30,13 +31,16 @@ On its next start the worker creates the schedule and runs the first collection.
 | `findUnbuiltParts` | Optional. Saved parts that have no posts yet. If there are any, the worker rebuilds the source when it starts. |
 | `items` | Optional. How to collect and rebuild items in batches, and what to record when a part finishes. Each part then runs as its own workflow. |
 | `findUnreadPosts`, `readPostsAgain` | Posts not yet read with the current `EXTRACTION_VERSION`. Use `findUnreadPostsFrom` and `readPostsAsStored` unless the source has rules to apply again. |
+| `comparesCompanies` | Optional. Set it when we choose which companies to read, so each one joins change only once it has enough months. See [ADR 4](adr/0004-one-set-of-figures.md). |
 | `countedPosts` | SQL that selects `post_id` and `month` (`YYYY-MM`), with one row for each month a post counts in. |
 
 Throw `PermanentSourceError` when trying again would not help, such as a board that does not
 exist. Any other error is tried again. The shared helpers are in `src/lib/raw-responses.ts`
 (saving and reading responses) and `src/lib/posts.ts` (storing posts and their skills).
 
-Rules that belong to one source stay with it. Greenhouse's UK and tech rules are an example.
+Rules that belong to one source stay with it. The UK and tech rules in `src/lib/listing-rules.ts`
+are shared by every job board. Each board only says which text describes a job's location and
+department.
 
 ## History
 

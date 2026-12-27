@@ -65,7 +65,8 @@ docker build -f Dockerfile.worker -t sda-worker .
 ```
 
 After the first deploy, confirm that Temporal Cloud lists the schedules
-`collect-hiring-threads` and `collect-greenhouse-boards`, and that their first runs
+`collect-hiring-threads`, `collect-greenhouse-boards`, `collect-ashby-boards` and
+`collect-lever-boards`, and that their first runs
 complete. The worker creates them on startup, which needs the Write access described above.
 Do not consider Cloud networking or credentials verified until this succeeds.
 
