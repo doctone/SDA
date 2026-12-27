@@ -9,7 +9,7 @@ export type AshbyFixtureJob = {
   published?: string;
 };
 
-const addressIn = (country?: string) => (country === undefined ? null : { addressCountry: country });
+const addressIn = (country?: string) => ({ postalAddress: country === undefined ? null : { addressCountry: country } });
 
 export function ashbyBoard(board: string, jobs: AshbyFixtureJob[]): string {
   const listed = jobs.map(({ id, title, location, country, elsewhere = [], text, department, published }) => ({
@@ -21,7 +21,7 @@ export function ashbyBoard(board: string, jobs: AshbyFixtureJob[]): string {
     secondaryLocations: elsewhere.map((place) => ({ location: place.location, address: addressIn(place.country) })),
     publishedAt: published ?? "2026-11-02T09:00:00.000+00:00",
     isListed: true,
-    address: { postalAddress: addressIn(country) },
+    address: addressIn(country),
     jobUrl: `https://jobs.ashbyhq.com/${board}/${id}`,
     descriptionHtml: `<h1>About us</h1><ul><li><p style="min-height:1.5em">${text}</p></li></ul>`,
     descriptionPlain: text,

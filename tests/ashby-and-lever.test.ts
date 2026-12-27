@@ -106,6 +106,7 @@ async function publishUkJobs(): Promise<void> {
       { id: "uk", title: "Backend Developer", location: "HQ", country: "United Kingdom", text: "Must have experience with Kafka &amp; Python" },
       { id: "second-place", title: "Data Engineer", location: "Paris", country: "France", elsewhere: [{ location: "London" }], text: "Python" },
       { id: "us", title: "Backend Developer", location: "Cambridge", country: "United States", text: "Java" },
+      { id: "second-place-us", title: "Backend Developer", location: "Paris", country: "France", elsewhere: [{ location: "Cambridge", country: "United States" }], text: "Java" },
       { id: "sales", title: "Account Executive", location: "London", country: "United Kingdom", department: "Sales", text: "Java" },
     ]),
   );
@@ -134,7 +135,7 @@ it("counts UK tech jobs from both, and saves the others without counting them", 
 
   expect(await homeSkills()).toEqual(UK_FIGURES);
   expect(await sql`select source, count(*)::integer as saved from posts where source in ('ashby', 'lever') group by source order by source`).toEqual([
-    { source: "ashby", saved: 4 },
+    { source: "ashby", saved: 5 },
     { source: "lever", saved: 4 },
   ]);
   const page = await openPage("/skills/kafka");
