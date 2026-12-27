@@ -47,6 +47,7 @@ export type Source = {
   readPostsAgain: (ids: string[], context: SourceContext) => Promise<void>;
 
   countedPosts: (sql: Sql) => Fragment;
+  comparesCompanies?: boolean;
 };
 
 export class PermanentSourceError extends Error {

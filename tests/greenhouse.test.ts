@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { GREENHOUSE_BOARDS } from "../src/lib/greenhouse-boards";
-import { EMPTY_BOARD } from "./support/fake-greenhouse";
+import { EMPTY_BOARDS } from "./support/fake-job-boards";
 import { greenhouse, runGreenhouseCollection, sql } from "./support/harness";
 
 const [first, second, third] = GREENHOUSE_BOARDS.map(({ board }) => board);
@@ -33,7 +33,7 @@ it("saves every board exactly as Greenhouse sent it, one board at a time", async
 
   expect(await savedBoards(first)).toEqual([{ body: boardOf(job(1, "Engineer"), job(2, "Analyst, London"), job(1, "Engineer")), isIntact: true, isSplit: true }]);
   expect(await savedBoards(second)).toEqual([{ body: spaced, isIntact: true, isSplit: true }]);
-  expect(await savedBoards(third)).toEqual([{ body: EMPTY_BOARD, isIntact: true, isSplit: true }]);
+  expect(await savedBoards(third)).toEqual([{ body: EMPTY_BOARDS.greenhouse, isIntact: true, isSplit: true }]);
   const requests = await greenhouse.requests();
   expect(requests.map(({ board }) => board)).toEqual(GREENHOUSE_BOARDS.map(({ board }) => board));
   expect(requests.every(({ userAgent, wasBusy }) => userAgent.startsWith("sda-skill-trends/") && !wasBusy)).toBe(true);

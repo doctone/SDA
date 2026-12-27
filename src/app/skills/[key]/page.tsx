@@ -69,7 +69,7 @@ async function SkillView({ params }: PageProps<"/skills/[key]">) {
       <p className="mt-1 text-sm text-muted">
         {`${latest.mentioned} of ${latest.postings} posts mention it. ${latest.askedFor} clearly ${latest.askedFor === 1 ? "asks" : "ask"} for it.`}
       </p>
-      {trends.changeLeavesOutSources && <ChangeCoverageNote className="mt-1" />}
+      {trends.changeLeavesOutPlaces && <ChangeCoverageNote className="mt-1" />}
       <TrendChart points={skill.points} />
       <MonthlyFigures points={skill.points} />
       <Quotes skillKey={key} fromMonth={trends.months[0]} />

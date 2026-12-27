@@ -6,10 +6,12 @@ import { afterAll, afterEach, beforeAll, beforeEach, inject } from "vitest";
 import { z } from "zod";
 import { EXTRACTION_VERSION } from "../../src/lib/extraction";
 import type { HnItem } from "../../src/lib/hn";
+import { ashbySource } from "../../src/sources/ashby";
 import { greenhouseSource } from "../../src/sources/greenhouse";
 import { hnSource } from "../../src/sources/hn";
+import { leverSource } from "../../src/sources/lever";
 import { workflowIdForBuild, workflowIdForReading } from "../../src/temporal/shared";
-import { greenhouseRequests } from "./fake-greenhouse";
+import { boardRequests } from "./fake-job-boards";
 import { runScript, startWorker, stop } from "./processes";
 
 const appUrl = inject("appUrl");
@@ -43,19 +45,27 @@ export const hn = {
   sent: async () => z.array(z.object({ path: z.string(), body: z.string() })).parse(await (await fetch(`${hnUrl}/__sent`)).json()),
 };
 
-async function controlGreenhouse(path: string, body?: unknown): Promise<void> {
-  const response = await fetch(`${inject("greenhouseUrl")}${path}`, { method: "POST", body: JSON.stringify(body ?? null) });
-  if (!response.ok) {
-    throw new Error(`fake Greenhouse ${path} returned ${response.status}: ${await response.text()}`);
-  }
+function controlJobBoards(system: string, url: string) {
+  const control = async (path: string, body?: unknown): Promise<void> => {
+    const response = await fetch(`${url}${path}`, { method: "POST", body: JSON.stringify(body ?? null) });
+    if (!response.ok) {
+      throw new Error(`fake ${system} ${path} returned ${response.status}: ${await response.text()}`);
+    }
+  };
+  return {
+    publish: (board: string, body: string, status = 200) => control("/__boards", { board, body, status }),
+    reset: () => control("/__reset"),
+    requests: async () => boardRequests.parse(await (await fetch(`${url}/__requests`)).json()),
+  };
 }
 
-export const greenhouse = {
-  publish: (board: string, body: string, status = 200) => controlGreenhouse("/__boards", { board, body, status }),
-  requests: async () => greenhouseRequests.parse(await (await fetch(`${inject("greenhouseUrl")}/__requests`)).json()),
-};
+export const greenhouse = controlJobBoards("Greenhouse", inject("greenhouseUrl"));
+export const ashby = controlJobBoards("Ashby", inject("ashbyUrl"));
+export const lever = controlJobBoards("Lever", inject("leverUrl"));
 
 export const runGreenhouseCollection = () => runSchedule(greenhouseSource.schedule.id);
+export const runAshbyCollection = () => runSchedule(ashbySource.schedule.id);
+export const runLeverCollection = () => runSchedule(leverSource.schedule.id);
 
 export const runScheduledCollection = () => runSchedule(hnSource.schedule.id);
 
@@ -141,9 +151,9 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   await controlHn("/__reset");
-  await controlGreenhouse("/__reset");
+  await Promise.all([greenhouse, ashby, lever].map(({ reset }) => reset()));
   await terminateRunningWorkflows();
-  await sql`truncate removals, post_extractions, greenhouse_jobs, posts, raw_fetches, raw_responses, skill_mentions, comment_extractions, extraction_versions, comment_versions, comments, ingestion_runs, hiring_threads restart identity`;
+  await sql`truncate removals, post_extractions, greenhouse_jobs, ashby_jobs, lever_jobs, posts, raw_fetches, raw_responses, skill_mentions, comment_extractions, extraction_versions, comment_versions, comments, ingestion_runs, hiring_threads restart identity`;
   await sql`insert into extraction_versions (version) values (${EXTRACTION_VERSION})`;
 });
 
