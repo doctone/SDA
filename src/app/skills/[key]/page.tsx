@@ -7,7 +7,6 @@ import { SkillChange } from "@/components/skill-change";
 import { TrendLine } from "@/components/trend-line";
 import type { MentionClass } from "@/lib/extraction";
 import { formatDay, formatMonth, formatShare } from "@/lib/format";
-import { hnItemUrl } from "@/lib/hn";
 import { COMPARED_MONTHS, getSkillQuotes, getSkillTrends, type MonthPoint } from "@/lib/skill-trends";
 import { SKILL_LABELS } from "@/lib/skills";
 
@@ -83,6 +82,7 @@ function niceCeiling(share: number): number {
 
 function TrendChart({ points }: { points: MonthPoint[] }) {
   const max = niceCeiling(Math.max(...points.map((point) => point.share ?? 0)));
+  const hasNewSource = points.some((point, index) => index > 0 && point.startsNewLine && point.share !== null && points[index - 1].share !== null);
   return (
     <figure aria-label="Share of posts by month" className="mt-8 text-xs text-muted tabular-nums">
       <div className="grid grid-cols-[2.5rem_1fr]">
@@ -106,6 +106,7 @@ function TrendChart({ points }: { points: MonthPoint[] }) {
         <span>{formatMonth(points[0].month)}</span>
         <span>{formatMonth(points[points.length - 1].month)}</span>
       </figcaption>
+      {hasNewSource && <p className="mt-3 pl-10">The line breaks where we started or stopped reading a place, so the shares on either side are not comparable.</p>}
     </figure>
   );
 }
@@ -147,12 +148,12 @@ async function Quotes({ skillKey, fromMonth }: { skillKey: string; fromMonth: st
         {quotes.map((quote) => {
           const mention = CLASS_LABELS[quote.mentionClass];
           return (
-            <li key={quote.commentId} className="p-4">
+            <li key={quote.postId} className="p-4">
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
                 <span className={`badge ${mention.className}`}>{mention.label}</span>
                 <span>{formatDay(quote.postedAt)}</span>
-                <a href={hnItemUrl(quote.commentId)} target="_blank" rel="noreferrer" className="link">
-                  {quote.author ?? "unknown"} on HN ↗
+                <a href={quote.link} target="_blank" rel="noreferrer" className="link">
+                  {quote.company || "Original post"} ↗
                 </a>
               </div>
               <p className="mt-2 text-sm leading-relaxed break-words">

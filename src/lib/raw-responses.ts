@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import type { TransactionSql } from "postgres";
 import { getSql } from "./db";
+import { deletePosts } from "./posts";
 import { HIRING_ACCOUNT, parseHnItem, type HnItem, type HnKind, type HnResponse } from "./hn";
 
 const SOURCE = "hn";
@@ -35,7 +36,7 @@ export async function saveResponse(kind: HnKind, sourceId: string, { url, status
             or (kind = 'author' and ${body} ~ ('"by"\\s*:\\s*"' || value || '"')))
       `;
       if (removed.length > 0) {
-        await deletePosts(tx, [sourceId]);
+        await deleteHnPosts(tx, [sourceId]);
         return;
       }
     }
@@ -86,11 +87,12 @@ export async function findSavedHiringAccountItemIds(): Promise<number[]> {
   return rows.map((row) => row.id);
 }
 
-async function deletePosts(tx: TransactionSql, ids: string[]): Promise<void> {
+async function deleteHnPosts(tx: TransactionSql, ids: string[]): Promise<void> {
   const values = ids.map((value) => ({ source: SOURCE, kind: "post", value }));
   if (values.length > 0) {
     await tx`insert into removals ${tx(values)} on conflict do nothing`;
   }
+  await deletePosts(tx, SOURCE, ids);
   await tx`delete from comments where id = any(${ids}::bigint[])`;
   await tx`delete from comment_versions where comment_id = any(${ids}::bigint[])`;
   await tx`delete from raw_responses where source = ${SOURCE} and kind = 'item' and source_id = any(${ids})`;
@@ -107,7 +109,7 @@ export async function removePost(id: number): Promise<void> {
     if (threads.length > 0) {
       throw new Error(`${id} belongs to ${HIRING_ACCOUNT}, not to an employer`);
     }
-    await deletePosts(tx, [String(id)]);
+    await deleteHnPosts(tx, [String(id)]);
   });
 }
 
@@ -123,7 +125,7 @@ export async function removeAuthor(author: string): Promise<number> {
       select source_id as id from raw_responses
       where source = ${SOURCE} and kind = 'item' and body ~ ${`"by"\\s*:\\s*"${author}"`}
     `;
-    await deletePosts(tx, posts.map((post) => post.id));
+    await deleteHnPosts(tx, posts.map((post) => post.id));
     return posts.length;
   });
 }

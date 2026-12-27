@@ -20,7 +20,7 @@ const {
   retry: { maximumAttempts: 8 },
 });
 
-const { listGreenhouseBoards, collectGreenhouseBoard } = proxyActivities<typeof activities>({
+const { listGreenhouseBoards, collectGreenhouseBoard, findSavedGreenhouseBoards, rebuildGreenhouseBoard } = proxyActivities<typeof activities>({
   startToCloseTimeout: "3 minutes",
   retry: { maximumAttempts: 4 },
 });
@@ -89,6 +89,13 @@ export async function rebuildCleanLayer(): Promise<void> {
     for (let start = 0; start < commentIds.length; start += COMMENT_BATCH_SIZE) {
       await rebuildCommentBatch({ threadId, commentIds: commentIds.slice(start, start + COMMENT_BATCH_SIZE) });
     }
+  }
+  await buildSavedGreenhouseBoards();
+}
+
+export async function buildSavedGreenhouseBoards(): Promise<void> {
+  for (const board of await findSavedGreenhouseBoards()) {
+    await rebuildGreenhouseBoard({ board });
   }
 }
 

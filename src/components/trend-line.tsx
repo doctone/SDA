@@ -1,7 +1,8 @@
 import type { MonthPoint } from "@/lib/skill-trends";
 
 /**
- * Share by month as a line that starts at zero and breaks at months without data. It stretches to
+ * Share by month as a line that starts at zero and breaks at months without data or
+ * where the mix of sources changes. It stretches to
  * fill its parent. Decorative: callers show the figures as text.
  */
 export function TrendLine({ points, max, strokeWidth = 2 }: { points: MonthPoint[]; max: number; strokeWidth?: number }) {
@@ -13,7 +14,7 @@ export function TrendLine({ points, max, strokeWidth = 2 }: { points: MonthPoint
       }
       const position = `${(index * step).toFixed(2)} ${(100 - (point.share / max) * 100).toFixed(2)}`;
       // The zero-length line gives a month with no neighbours a visible dot.
-      const continuesLine = index > 0 && points[index - 1].share !== null;
+      const continuesLine = index > 0 && points[index - 1].share !== null && !point.startsNewLine;
       return continuesLine ? `L${position}` : `M${position}L${position}`;
     })
     .join("");

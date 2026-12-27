@@ -1,10 +1,10 @@
-# SDA: skill trends from HN job posts
+# SDA: skill trends from job posts
 
 For hosted services, see [the deployment guide](docs/deployment.md).
 
 Shows how demand for tech skills is changing, from the monthly Hacker News "Who is
-hiring?" threads. The app collects the threads itself; there is nothing to start.
-Results describe HN hiring posts only, not the wider job market. The reasoning is in
+hiring?" threads and UK tech jobs on company job boards. The app collects them itself;
+there is nothing to start. Results describe those posts only, not the wider job market. The reasoning is in
 [ADR 1](docs/adr/0001-passive-trends.md).
 
 ## Run it
@@ -31,7 +31,10 @@ start the `rebuildCleanLayer` workflow, which takes no input, from the Temporal 
 `hn-ingestion` task queue.
 
 A second schedule, `collect-greenhouse-boards`, saves the open jobs of the companies in
-`src/lib/greenhouse-boards.ts` on Tuesdays at 06:00 UTC. They are stored and not shown yet.
+`src/lib/greenhouse-boards.ts` on Tuesdays at 06:00 UTC. The UK tech jobs
+among them count towards the same figures as HN posts: see
+[ADR 4](docs/adr/0004-one-set-of-figures.md). Which jobs count is decided in
+`src/lib/listing-rules.ts`; after changing it, start the `buildSavedGreenhouseBoards` workflow to apply it to saved jobs.
 
 To remove one post, or everything from one author, and stop it being collected again:
 

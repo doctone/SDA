@@ -26,9 +26,9 @@ describe("skill page", () => {
     const quotes = page.getByRole("region", { name: "What employers wrote" }).getByRole("listitem");
     const texts = (await quotes.allInnerTexts()).map((text) => text.split("\n").filter(Boolean));
     expect(texts).toEqual([
-      ["Stack", "1 Nov 2026", "employer2 on HN ↗", "Our stack: Python."],
-      ["Required", "1 Nov 2026", "employer1 on HN ↗", "Must have experience with Python."],
-      ["Required", "1 Sept 2026", "employer1 on HN ↗", "Must have experience with Python."],
+      ["Stack", "1 Nov 2026", "Employer 2 ↗", "Our stack: Python."],
+      ["Required", "1 Nov 2026", "Employer 1 ↗", "Must have experience with Python."],
+      ["Required", "1 Sept 2026", "Employer 1 ↗", "Must have experience with Python."],
     ]);
     expect(await quotes.locator("mark").allInnerTexts()).toEqual(["Python", "Python", "Python"]);
     expect(await quotes.first().getByRole("link").getAttribute("href")).toBe("https://news.ycombinator.com/item?id=202611002");

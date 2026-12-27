@@ -2,7 +2,7 @@ import { NativeConnection, Worker } from "@temporalio/worker";
 import * as activities from "./activities";
 import { readEnv } from "../lib/env";
 import { temporalConnectionOptions } from "./connection";
-import { ensureStoredPostsRead } from "./reading";
+import { ensureGreenhousePostsBuilt, ensureStoredPostsRead } from "./reading";
 import { ensureCollectionSchedules } from "./schedule";
 
 async function run(): Promise<void> {
@@ -20,6 +20,7 @@ async function run(): Promise<void> {
       shutdownGraceTime: "20 seconds",
     });
     await ensureStoredPostsRead(env);
+    await ensureGreenhousePostsBuilt(env);
     await ensureCollectionSchedules(env);
     console.log(`worker listening on task queue ${env.TEMPORAL_TASK_QUEUE}`);
     await worker.run();

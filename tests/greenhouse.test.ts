@@ -1,8 +1,7 @@
 import { expect, it } from "vitest";
 import { GREENHOUSE_BOARDS } from "../src/lib/greenhouse-boards";
 import { EMPTY_BOARD } from "./support/fake-greenhouse";
-import { greenhouse, hn, openPage, runGreenhouseCollection, runScheduledCollection, sql } from "./support/harness";
-import { monthlyThread } from "./support/hn-fixtures";
+import { greenhouse, runGreenhouseCollection, sql } from "./support/harness";
 
 const [first, second, third] = GREENHOUSE_BOARDS.map(({ board }) => board);
 
@@ -100,24 +99,4 @@ it.each([
   expect(await runGreenhouseCollection()).toBe("COMPLETED");
 
   expect(await savedBoards(first)).toEqual([{ body, isIntact: true, isSplit: false }]);
-});
-
-it("leaves the home page unchanged", async () => {
-  const now = new Date();
-  await hn.publish(...monthlyThread(now.getUTCFullYear(), now.getUTCMonth() + 1, ["Python.", "Rust."]));
-  await runScheduledCollection();
-  const homePageText = async () => {
-    const page = await openPage("/");
-    await page.getByRole("table", { name: "Skills by share of posts" }).waitFor();
-    const text = await page.getByRole("main").innerText();
-    await page.context().close();
-    return text;
-  };
-  const before = await homePageText();
-  await greenhouse.publish(first, boardOf(job(1, "Python Engineer")));
-
-  await runGreenhouseCollection();
-
-  expect(await savedJobs(first)).toHaveLength(1);
-  expect(await homePageText()).toBe(before);
 });

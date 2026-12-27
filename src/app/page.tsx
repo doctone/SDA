@@ -37,7 +37,7 @@ async function Trends({ searchParams }: Pick<PageProps<"/">, "searchParams">) {
   return (
     <>
       <p className="mt-3 max-w-2xl text-sm text-muted">
-        {`The share of Hacker News job posts that mention each skill. Latest: ${latestMonth}, ${latestPostings} posts.`}
+        {`The share of job posts that mention each skill. Latest: ${latestMonth}, ${latestPostings} posts.`}
       </p>
       {filterLabel !== null && (
         <p className="mt-3 text-sm">
@@ -141,7 +141,7 @@ function Method() {
     <section className="mt-10 max-w-3xl text-sm text-muted">
       <h2 className="eyebrow text-fg">How this is counted</h2>
       <p className="mt-2">
-        {`The figures come from the monthly “Who is hiring?” threads on Hacker News, not the wider job market. A post counts once for each skill it mentions. Change compares the average share over the latest ${COMPARED_MONTHS} months with the ${COMPARED_MONTHS} before, in percentage points. Rising and falling leave out skills with fewer than ${MIN_POSTS_FOR_MOVERS} posts in both periods. Each trend line starts at zero and has its own scale.`}
+        {`The figures come from the hiring posts we collect, currently Hacker News hiring threads and UK tech jobs on company job boards, not the whole job market. A post counts once for each skill it mentions, in each month it is open. Change compares the average share over the latest ${COMPARED_MONTHS} months with the ${COMPARED_MONTHS} before, in percentage points, using only places we have read in both. A trend line breaks where we started or stopped reading a place. Rising and falling leave out skills with fewer than ${MIN_POSTS_FOR_MOVERS} posts in both periods. Each trend line starts at zero and has its own scale.`}
       </p>
     </section>
   );

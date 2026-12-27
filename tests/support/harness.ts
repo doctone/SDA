@@ -7,7 +7,7 @@ import { z } from "zod";
 import { EXTRACTION_VERSION } from "../../src/lib/extraction";
 import type { HnItem } from "../../src/lib/hn";
 import { COLLECTION_SCHEDULE_ID, GREENHOUSE_SCHEDULE_ID } from "../../src/temporal/schedule";
-import { workflowIdForReading } from "../../src/temporal/shared";
+import { GREENHOUSE_BUILD_WORKFLOW_ID, workflowIdForReading } from "../../src/temporal/shared";
 import { greenhouseRequests } from "./fake-greenhouse";
 import { runScript, startWorker, stop } from "./processes";
 
@@ -83,6 +83,10 @@ export async function readStoredPosts(): Promise<void> {
   });
 }
 
+export async function buildFinished(): Promise<void> {
+  await temporal.workflow.getHandle(GREENHOUSE_BUILD_WORKFLOW_ID).result();
+}
+
 export async function rebuildCleanLayer(): Promise<void> {
   await temporal.workflow.execute("rebuildCleanLayer", {
     workflowId: "rebuild-clean-layer",
@@ -137,7 +141,7 @@ beforeEach(async () => {
   await controlHn("/__reset");
   await controlGreenhouse("/__reset");
   await terminateRunningWorkflows();
-  await sql`truncate removals, raw_fetches, raw_responses, skill_mentions, comment_extractions, extraction_versions, comment_versions, comments, ingestion_runs, hiring_threads restart identity`;
+  await sql`truncate removals, post_extractions, greenhouse_jobs, posts, raw_fetches, raw_responses, skill_mentions, comment_extractions, extraction_versions, comment_versions, comments, ingestion_runs, hiring_threads restart identity`;
   await sql`insert into extraction_versions (version) values (${EXTRACTION_VERSION})`;
 });
 

@@ -88,4 +88,23 @@ test("marks posts already held as read with the first extraction version", async
   expect(await sql`select version from extraction_versions`).toEqual([{ version: "v1" }]);
 });
 
+test("moves HN posts already held into the shared shape, with their mentions", async () => {
+  await sql.unsafe(readFileSync(path.join(process.cwd(), "db", "schema.sql"), "utf8"));
+  await sql`insert into hiring_threads (id, title, posted_by, posted_at, reported_comment_count) values (1, 'Thread', 'whoishiring', now(), 2)`;
+  await sql`
+    insert into comments (id, thread_id, text_plain, eligibility, eligibility_reason) values
+      (2, 1, ${"Acme | Engineer | Remote\nPython."}, 'posting', 'test'),
+      (3, 1, 'Just chatting', 'not_posting', 'test')
+  `;
+  await sql`insert into skill_mentions (comment_id, skill_key, mention_class, excerpt, extraction_version) values (2, 'python', 'stack', 'Python.', 'v1')`;
+
+  await applyMigrations(sql);
+
+  expect(await sql`select source, source_id as "sourceId", company, title, link from posts`).toEqual([
+    { source: "hn", sourceId: "2", company: "Acme", title: "Acme | Engineer | Remote", link: "https://news.ycombinator.com/item?id=2" },
+  ]);
+  expect(await sql`select p.source_id as "sourceId", m.skill_key as skill from skill_mentions m join posts p on p.id = m.post_id`).toEqual([{ sourceId: "2", skill: "python" }]);
+  expect(await sql`select extraction_version as version from post_extractions`).toEqual([{ version: "v1" }]);
+});
+
 afterAll(() => sql.end());
