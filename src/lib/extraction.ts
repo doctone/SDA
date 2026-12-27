@@ -2,7 +2,7 @@ import type { HnItem } from "./hn";
 import { HIRING_ACCOUNT, hnHtmlToPlainText } from "./hn";
 import { SKILLS } from "./skills";
 
-export const EXTRACTION_VERSION = "v2";
+export const EXTRACTION_VERSION = "v3";
 
 export type Eligibility = "posting" | "not_posting" | "excluded";
 
@@ -10,6 +10,9 @@ export type EligibilityDecision = {
   eligibility: Eligibility;
   reason: string;
 };
+
+const LOOKING_FOR_WORK =
+  /(?:^|\|)\W*(?:seeking|looking for)\s+(?:(?:a|new|remote|freelance|contract|full-?time|part-?time)\s+)*(?:work|employment|jobs?)(?:\s*(?:$|[^\w\s-])|\s+-)/i;
 
 export function decideEligibility(item: HnItem, threadId: number): EligibilityDecision {
   if (item.deleted) {
@@ -29,6 +32,9 @@ export function decideEligibility(item: HnItem, threadId: number): EligibilityDe
     return { eligibility: "excluded", reason: "empty text" };
   }
   const firstLine = text.split("\n")[0] ?? "";
+  if (LOOKING_FOR_WORK.test(firstLine)) {
+    return { eligibility: "not_posting", reason: "first line shows the author is looking for work" };
+  }
   if (!firstLine.includes("|")) {
     return { eligibility: "not_posting", reason: "first line has no | separated header" };
   }

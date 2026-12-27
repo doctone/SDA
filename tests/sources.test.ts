@@ -117,6 +117,25 @@ it("does not mistake a newly added source for a change in demand", async () => {
   await page.getByText("The line breaks where we started or stopped reading a place").waitFor();
 });
 
+it("says the change covers fewer posts only while a source is too new to compare", async () => {
+  const sentence = "The change leaves out places we have not read for long enough to compare, so it covers fewer posts than the share.";
+  const countSentences = async (path: string) => {
+    const page = await openPage(path);
+    await page.getByText(path === "/" ? "How this is counted" : "What employers wrote").waitFor();
+    const count = await page.getByText(sentence).count();
+    await page.context().close();
+    return count;
+  };
+  await hn.publish(...Array.from({ length: 12 }, (_, index) => threadFrom(index, ["Python.", "Rust."])).flat());
+  await runScheduledCollection();
+  expect([await countSentences("/"), await countSentences("/skills/python")]).toEqual([0, 0]);
+  await greenhouse.publish(first.board, greenhouseBoard(first.board, [londonJob(1, "Python")]));
+
+  await runGreenhouseCollection();
+
+  expect([await countSentences("/"), await countSentences("/skills/python")]).toEqual([1, 1]);
+});
+
 it("counts a source towards change once it has enough months in both halves", async () => {
   await hn.publish(...Array.from({ length: 12 }, (_, index) => threadFrom(index, ["Python.", "Rust."])).flat());
   await greenhouse.publish(first.board, greenhouseBoard(first.board, [londonJob(1, "Rust"), londonJob(2, "Python")]));

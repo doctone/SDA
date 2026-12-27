@@ -1,4 +1,5 @@
 import { expect, it } from "vitest";
+import { decideEligibility } from "../src/lib/extraction";
 import { comment, hiringThread, monthlyThread, NOVEMBER_THREAD_ID, novemberThread } from "./support/hn-fixtures";
 import { hn, openPage, runScheduledCollection, sql } from "./support/harness";
 
@@ -64,6 +65,42 @@ it("sorts comments into posts, discussion and removed", async () => {
     { eligibility: "not_posting", count: 1 },
     { eligibility: "posting", count: 3 },
   ]);
+});
+
+it("counts and quotes a job post that says seeking, but not a comment from someone looking for work", async () => {
+  const [year, month] = monthsBack(0);
+  const [thread, seeker, job] = monthlyThread(year, month, ["", ""]);
+  await hn.publish(
+    thread,
+    { ...seeker, text: "SEEKING WORK | Remote (CET &#x2F; UTC+1) | Async-first<p>Production Python." },
+    { ...job, text: "Acme | Seeking a Backend Engineer | Remote<p>Our stack: Python." },
+  );
+
+  await runScheduledCollection();
+
+  const page = await openPage("/skills/python");
+  await page.getByText("1 of 1 posts mention it.").waitFor();
+  const quotes = page.getByRole("region", { name: "What employers wrote" }).getByRole("listitem");
+  expect(await quotes.count()).toBe(1);
+  expect(await quotes.first().innerText()).toContain("Acme");
+  expect(await sql`select eligibility, eligibility_reason as reason from comments where id = ${seeker.id}`).toEqual([
+    { eligibility: "not_posting", reason: "first line shows the author is looking for work" },
+  ]);
+});
+
+it.each([
+  ["SEEKING WORK | Remote", "not_posting"],
+  ["[Seeking work] | Python | Berlin", "not_posting"],
+  ["Jane Doe | Looking for a new job | London", "not_posting"],
+  ["Seeking freelance work - Remote | Python", "not_posting"],
+  ["SEEKING FREELANCER | DevOps Engineer | Remote", "posting"],
+  ["SEEKING PARTNER | Bay Area | Applied Research Lab", "posting"],
+  ["Looking for a commercial co-founder | Europe", "posting"],
+  ["Acme | Seeking work-study coordinator | Boston", "posting"],
+  ["Acme | Seeking job-board engineers | Remote", "posting"],
+  ["Acme helps people seeking work | Engineer | Remote", "posting"],
+])("reads the first line %j as %s", (text, expected) => {
+  expect(decideEligibility({ id: 2, parent: 1, by: "someone", text }, 1).eligibility).toBe(expected);
 });
 
 it("does nothing when there are no hiring threads", async () => {

@@ -1,7 +1,7 @@
 import { ApplicationFailure, heartbeat, log } from "@temporalio/activity";
 import type { TransactionSql } from "postgres";
 import { getSql } from "../lib/db";
-import { EXTRACTION_VERSION, decideEligibility } from "../lib/extraction";
+import { EXTRACTION_VERSION, decideEligibility, type Eligibility } from "../lib/extraction";
 import { findUnreadListings, findUnreadPostIds, getShownExtractionVersion } from "../lib/extraction-versions";
 import { checkHiringThread, fetchHn, HIRING_ACCOUNT, hnHtmlToPlainText, parseHiringAccountItemIds, type HnItem, type HnKind } from "../lib/hn";
 import { fetchGreenhouseBoard } from "../lib/greenhouse";
@@ -301,21 +301,47 @@ function requireVersion(version: string): void {
   }
 }
 
+type StoredComment = {
+  threadId: number;
+  author: string | null;
+  textHtml: string | null;
+  textPlain: string | null;
+  eligibility: Eligibility;
+  postedAt: Date;
+  firstSeenAt: Date;
+  lastSeenAt: Date;
+};
+
+async function isStillPosting(tx: TransactionSql, commentId: number, { threadId, author, textHtml }: StoredComment): Promise<boolean> {
+  const { readable } = await readSavedItems(tx, commentId);
+  const item = readable[0]?.item ?? { id: commentId, parent: threadId, by: author ?? undefined, text: textHtml ?? undefined };
+  const { eligibility, reason } = decideEligibility(item, threadId);
+  if (eligibility === "posting") {
+    return true;
+  }
+  await tx`update comments set eligibility = ${eligibility}, eligibility_reason = ${reason} where id = ${commentId}`;
+  await deletePosts(tx, "hn", [String(commentId)]);
+  return false;
+}
+
 export async function readStoredPostBatch({ version }: ReadStoredPostsInput): Promise<CommentBatchResult> {
   requireVersion(version);
   const sql = getSql();
   let processed = 0;
   for (const commentId of await findUnreadPostIds(COMMENT_BATCH_SIZE)) {
     await sql.begin(async (tx) => {
-      const [comment] = await tx<{ postingText: string | null; postedAt: Date; firstSeenAt: Date; lastSeenAt: Date }[]>`
-        select case when eligibility = 'posting' then text_plain end as "postingText", coalesce(posted_at, first_fetched_at) as "postedAt", first_fetched_at as "firstSeenAt", last_fetched_at as "lastSeenAt"
+      const [comment] = await tx<StoredComment[]>`
+        select
+          thread_id::integer as "threadId", author, text_html as "textHtml", eligibility, text_plain as "textPlain", coalesce(posted_at, first_fetched_at) as "postedAt", first_fetched_at as "firstSeenAt", last_fetched_at as "lastSeenAt"
         from comments where id = ${commentId}
         for update
       `;
-      if (comment.postingText !== null) {
-        await storePosts(tx, [toHnPost(commentId, comment.postingText, comment)]);
+      const isPosting = comment.eligibility === "posting" && (await isStillPosting(tx, commentId, comment));
+      const postingText = isPosting ? comment.textPlain : null;
+      if (postingText !== null) {
+        await storePosts(tx, [toHnPost(commentId, postingText, comment)]);
       }
-      await storeMentions(tx, commentId, comment.postingText);
+      await storeMentions(tx, commentId, postingText);
     });
     processed += 1;
     heartbeat({ processed });

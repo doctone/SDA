@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
+import { ChangeCoverageNote } from "@/components/change-coverage-note";
 import { HighlightedExcerpt } from "@/components/highlighted-excerpt";
 import { SkillChange } from "@/components/skill-change";
 import { TrendLine } from "@/components/trend-line";
@@ -68,6 +69,7 @@ async function SkillView({ params }: PageProps<"/skills/[key]">) {
       <p className="mt-1 text-sm text-muted">
         {`${latest.mentioned} of ${latest.postings} posts mention it. ${latest.askedFor} clearly ${latest.askedFor === 1 ? "asks" : "ask"} for it.`}
       </p>
+      {trends.changeLeavesOutSources && <ChangeCoverageNote className="mt-1" />}
       <TrendChart points={skill.points} />
       <MonthlyFigures points={skill.points} />
       <Quotes skillKey={key} fromMonth={trends.months[0]} />
