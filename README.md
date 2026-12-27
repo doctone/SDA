@@ -21,8 +21,9 @@ appear in the app as they finish, newest first. After that it runs on Mondays at
 06:00 UTC, picking up new posts in recent threads and any month that is missing. To
 run it early, trigger the schedule in the Temporal UI.
 
-When the skill patterns change, bump `EXTRACTION_VERSION` in `src/lib/extraction.ts`.
-On its next start the worker reads the stored posts again, without going back to HN.
+When the skill patterns change, or a rule in `decideEligibility` leaves out more HN posts,
+bump `EXTRACTION_VERSION` in `src/lib/extraction.ts`. On its next start the worker reads
+the stored posts again, without going back to HN, and drops any that no longer count.
 Pages keep the old figures until every post has been read.
 
 Every HN response is saved as received, and posts are built from the saved copy: see

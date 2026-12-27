@@ -35,6 +35,7 @@ export type SkillTrend = Pick<SkillDefinition, "key" | "label" | "type" | "group
 export type SkillTrends = {
   months: string[];
   latestPostings: number;
+  changeLeavesOutSources: boolean;
   /** Ranked by share in the latest month. */
   skills: SkillTrend[];
 };
@@ -151,7 +152,13 @@ export async function getSkillTrends(): Promise<SkillTrends | null> {
     .filter((skill) => countMentions(skill.points) > 0)
     .sort((a, b) => b.latest.mentioned - a.latest.mentioned || countMentions(b.points) - countMentions(a.points) || a.label.localeCompare(b.label));
 
-  return { months, latestPostings: allSources.reduce((sum, source) => sum + (postingsOf.get(`${source} ${latestMonth}`) ?? 0), 0), skills };
+  const latestSources = sourcesByMonth.get(latestMonth) ?? [];
+  return {
+    months,
+    latestPostings: allSources.reduce((sum, source) => sum + (postingsOf.get(`${source} ${latestMonth}`) ?? 0), 0),
+    changeLeavesOutSources: comparableSources.length > 0 && latestSources.some((source) => !comparableSources.includes(source)),
+    skills,
+  };
 }
 
 export type Movers = { rising: SkillTrend[]; falling: SkillTrend[] };

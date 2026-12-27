@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
+import { ChangeCoverageNote } from "@/components/change-coverage-note";
 import { SkillChange } from "@/components/skill-change";
 import { TrendLine } from "@/components/trend-line";
 import { formatMonth, formatShare } from "@/lib/format";
@@ -30,7 +31,7 @@ async function Trends({ searchParams }: Pick<PageProps<"/">, "searchParams">) {
       </div>
     );
   }
-  const { months, latestPostings } = trends;
+  const { months, latestPostings, changeLeavesOutSources } = trends;
   const skills = filterSkills(trends.skills, filter);
   const filterLabel = describeSkillFilter(filter);
   const latestMonth = formatMonth(months[months.length - 1]);
@@ -51,6 +52,7 @@ async function Trends({ searchParams }: Pick<PageProps<"/">, "searchParams">) {
         <p className="card-empty mt-8 p-6 text-sm text-muted">No posts mention these skills in the months collected so far.</p>
       ) : (
         <>
+          {changeLeavesOutSources && <ChangeCoverageNote className="mt-3 max-w-2xl" />}
           <MoversPanel skills={skills} />
           <SkillTable skills={skills} latestMonth={latestMonth} />
         </>

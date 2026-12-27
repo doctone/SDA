@@ -119,3 +119,29 @@ it("deletes mentions from versions older than the previous one", async () => {
   expect(await mentionsUnder(OLD_VERSION)).toHaveLength(1);
   expect(await mentionsUnder(EXTRACTION_VERSION)).toHaveLength(1);
 });
+
+it("drops a job seeker already counted in a settled month when a worker starts, without asking HN", async () => {
+  const [thread, seeker, job] = monthlyThread(2026, 6, ["Python and Rust.", "Python."]);
+  await hn.publish(thread, seeker, job);
+  await runScheduledCollection();
+  await sql`update raw_responses set body = replace(body, 'Employer 1 |', 'SEEKING WORK |')`;
+  await sql`update comments set text_html = replace(text_html, 'Employer 1 |', 'SEEKING WORK |'), text_plain = replace(text_plain, 'Employer 1 |', 'SEEKING WORK |')`;
+  await sql`update posts set company = replace(company, 'Employer 1', 'SEEKING WORK'), title = replace(title, 'Employer 1 |', 'SEEKING WORK |'), text = replace(text, 'Employer 1 |', 'SEEKING WORK |')`;
+  await moveStoredPostsToOldVersion();
+  const before = await openPage("/skills/python");
+  await before.getByText("2 of 2 posts mention it.").waitFor();
+  expect(await before.getByRole("link", { name: "SEEKING WORK" }).count()).toBe(1);
+  await before.context().close();
+  const requestsBefore = await hn.requests();
+
+  await startNewWorker();
+  await readingFinished();
+
+  const after = await openPage("/skills/python");
+  await after.getByText("1 of 1 posts mention it.").waitFor();
+  expect(await countQuotes(after)).toBe(1);
+  expect(await after.getByRole("link", { name: "SEEKING WORK" }).count()).toBe(0);
+  await after.goto("/");
+  expect(await readShares(after)).toEqual([["Python", "100%"]]);
+  expect(await hn.requests()).toEqual(requestsBefore);
+});
