@@ -6,6 +6,7 @@ One page per skill: its latest share and change, a chart of share by month, the 
 
 - `skill-summary` shows the latest share, the change, and how many posts mention it and clearly ask for it.
 - `skill-chart` draws share by month from zero, with a break at any month that has not been collected.
+- `skill-month` shows one month's count, share and total above the chart: the latest, or the one picked by hovering, tapping, sliding or the arrow keys.
 - `skill-figures` opens a table of month, share, posts mentioning it and all posts.
 - `skill-quotes` lists the latest 50 posts, newest first, one quote each, with the skill in `mark` and a link to the original post.
 - `skill-none` shows `No posts mention <Skill> in the months collected so far.`
@@ -18,6 +19,7 @@ One page per skill: its latest share and change, a chart of share by month, the 
 ## Driving it with verify-sda and the T3 browser
 
 - **Summary and chart.** After one thread completes, `$V screenshot /skills/python "$D/skill-python.png"`.
+- **Month.** Hover over the chart, or focus `role=slider[name='Month']` and press the left arrow. The figures above the chart must match that month's row in `Monthly figures`.
 - **Figures.** Press `Monthly figures` and save the table text as JSON. Compare a month with `$V db <thread-id> "$D"`.
 - **Quotes.** Follow the first quote's link and confirm the text is in that post.
 
