@@ -14,7 +14,7 @@ again and counting all go through it. The reasoning is in
 3. If it needs a table for details only it has, add a migration in `db/migrations/`. Many
    sources need none.
 4. Add its base URL to `src/lib/env.ts`, and a fake server and tests in `tests/`.
-5. Name it in "How this is counted" in `src/app/page.tsx`, so visitors know what is read.
+5. Name it in `PLACES_READ` in `src/app/page.tsx`, so visitors know what is read.
 
 On its next start the worker creates the schedule and runs the first collection.
 

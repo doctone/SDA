@@ -2,7 +2,7 @@
 
 import { useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { TrendLine } from "@/components/trend-line";
-import { formatFullMonth, formatMonth, formatShare } from "@/lib/format";
+import { formatFullMonth, formatShare, formatShownMonth } from "@/lib/format";
 import type { MonthPoint } from "@/lib/skill-trends";
 
 const ARROW_STEPS = new Map([["ArrowLeft", -1], ["ArrowRight", 1]]);
@@ -31,7 +31,7 @@ export function TrendChart({ points, label }: { points: MonthPoint[]; label: str
   const max = niceCeiling(Math.max(...points.map((point) => point.share ?? 0)));
   const hasNewSource = points.some((point, index) => index > 0 && point.startsNewLine && point.share !== null && points[index - 1].share !== null);
   const chosen = points[chosenIndex];
-  const month = formatFullMonth(chosen.month);
+  const month = formatShownMonth(chosen, formatFullMonth);
   const [headline, detail] = describeFigures(chosen, label);
   const leftOf = (index: number) => `${(index / latestIndex) * 100}%`;
   const topOf = (share: number) => `${100 - (share / max) * 100}%`;
@@ -113,8 +113,8 @@ export function TrendChart({ points, label }: { points: MonthPoint[]; label: str
         </div>
       </div>
       <figcaption className="mt-2 flex justify-between pl-10">
-        <span>{formatMonth(points[0].month)}</span>
-        <span>{formatMonth(points[latestIndex].month)}</span>
+        <span>{formatShownMonth(points[0])}</span>
+        <span>{formatShownMonth(points[latestIndex])}</span>
       </figcaption>
       {hasNewSource && <p className="mt-3 pl-10">The line breaks where we started or stopped reading a place, so the shares on either side are not comparable.</p>}
     </figure>
