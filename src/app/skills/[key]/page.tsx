@@ -5,7 +5,7 @@ import { Suspense } from "react";
 import { ChangeCoverageNote } from "@/components/change-coverage-note";
 import { HighlightedExcerpt } from "@/components/highlighted-excerpt";
 import { SkillChange } from "@/components/skill-change";
-import { TrendLine } from "@/components/trend-line";
+import { TrendChart } from "@/components/trend-chart";
 import type { MentionClass } from "@/lib/extraction";
 import { formatDay, formatMonth, formatShare } from "@/lib/format";
 import { getSkillQuotes, getSkillTrends, type MonthPoint } from "@/lib/skill-trends";
@@ -70,46 +70,10 @@ async function SkillView({ params }: PageProps<"/skills/[key]">) {
         {`${latest.mentioned} of ${latest.postings} posts mention it. ${latest.askedFor} clearly ${latest.askedFor === 1 ? "asks" : "ask"} for it.`}
       </p>
       {trends.changeLeavesOutPlaces && <ChangeCoverageNote className="mt-1" />}
-      <TrendChart points={skill.points} />
+      <TrendChart points={skill.points} label={label} />
       <MonthlyFigures points={skill.points} />
       <Quotes skillKey={key} fromMonth={trends.months[0]} />
     </>
-  );
-}
-
-function niceCeiling(share: number): number {
-  const steps = [0.02, 0.04, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.8, 1];
-  return steps.find((step) => step >= share) ?? 1;
-}
-
-function TrendChart({ points }: { points: MonthPoint[] }) {
-  const max = niceCeiling(Math.max(...points.map((point) => point.share ?? 0)));
-  const hasNewSource = points.some((point, index) => index > 0 && point.startsNewLine && point.share !== null && points[index - 1].share !== null);
-  return (
-    <figure aria-label="Share of posts by month" className="mt-8 text-xs text-muted tabular-nums">
-      <div className="grid grid-cols-[2.5rem_1fr]">
-        <div className="flex h-56 flex-col justify-between sm:h-72">
-          {[max, max / 2, 0].map((tick) => (
-            <span key={tick} className="leading-none">{formatShare(tick)}</span>
-          ))}
-        </div>
-        <div className="relative my-1.5 text-fg">
-          <div aria-hidden className="absolute inset-0 flex flex-col justify-between">
-            <span className="border-t border-line" />
-            <span className="border-t border-line" />
-            <span className="border-t-2 border-fg" />
-          </div>
-          <div className="absolute inset-0">
-            <TrendLine points={points} max={max} strokeWidth={3} />
-          </div>
-        </div>
-      </div>
-      <figcaption className="mt-2 flex justify-between pl-10">
-        <span>{formatMonth(points[0].month)}</span>
-        <span>{formatMonth(points[points.length - 1].month)}</span>
-      </figcaption>
-      {hasNewSource && <p className="mt-3 pl-10">The line breaks where we started or stopped reading a place, so the shares on either side are not comparable.</p>}
-    </figure>
   );
 }
 

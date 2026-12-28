@@ -1,6 +1,6 @@
 import type { ChildProcess } from "node:child_process";
 import { Client, Connection } from "@temporalio/client";
-import { chromium, type Browser, type BrowserContext, type Page } from "playwright";
+import { chromium, type Browser, type BrowserContext, type BrowserContextOptions, type Page } from "playwright";
 import postgres from "postgres";
 import { afterAll, afterEach, beforeAll, beforeEach, inject } from "vitest";
 import { z } from "zod";
@@ -130,8 +130,8 @@ export async function holdPost(commentId: number): Promise<() => Promise<void>> 
   };
 }
 
-export async function openPage(path: string): Promise<Page> {
-  context = await browser.newContext({ baseURL: appUrl });
+export async function openPage(path: string, options: BrowserContextOptions = {}): Promise<Page> {
+  context = await browser.newContext({ ...options, baseURL: appUrl });
   const page = await context.newPage();
   await page.goto(path);
   return page;
