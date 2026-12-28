@@ -60,6 +60,19 @@ docker compose exec worker pnpm exec tsx scripts/remove-posts.ts --author <HN us
 Each skill in `src/lib/skills.ts` has one type and any number of groups. Narrow the home
 page with either, for example `/?type=database` or `/?group=data-pipelines`.
 
+| Type | `type=` |
+| --- | --- |
+| Languages | `language` |
+| Frameworks and APIs | `framework` |
+| Cloud and infrastructure | `cloud` |
+| Databases and data tools | `database` |
+| Machine learning | `machine-learning` |
+| Building with AI | `building-with-ai` |
+| AI models | `ai-models` |
+| AI coding tools | `ai-coding-tools` |
+
+The groups are `data-pipelines`, `web-frontend`, `web-backend` and `mobile`.
+
 | Service | URL |
 | --- | --- |
 | Web app | http://localhost:3000 |
