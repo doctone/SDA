@@ -191,3 +191,9 @@ describe.each(Object.entries(CASES))("%s pattern", (skillKey, { matches, ignores
     expect(skillsIn(text)).not.toContain(skillKey);
   });
 });
+
+it.each(["OpenAI", "agents", "Codex", "Copilot"])("reads “%s” beside a long run of separators without stalling", (name) => {
+  const startedAt = performance.now();
+  skillsIn(`${name} ${"· ".repeat(23)}`);
+  expect(performance.now() - startedAt).toBeLessThan(500);
+});

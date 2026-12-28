@@ -45,7 +45,7 @@ const anyOf = (name: string, sources: string[]) => `(?=${name})(?:${sources.join
 
 const wordOrCompound = (source: string, flags = "i") => word(`(?:${source})(?:-\\w+)*`, flags);
 
-const LIST_SEPARATOR = "(?:\\)?\\s*(?:[,/+&·]|\\band\\b|\\bor\\b)\\s*)+\\(?";
+const LIST_SEPARATOR = "\\)?\\s*(?:(?:[,/+&·]|\\band\\b|\\bor\\b)\\s*)+\\(?";
 
 const beside = (name: string, neighbours: string, between = neighbours) =>
   `(?<=(?<![\\w-])(?:${neighbours})${LIST_SEPARATOR}(?:(?:${between})${LIST_SEPARATOR})*)${name}|${name}(?=${LIST_SEPARATOR}(?:(?:${between})${LIST_SEPARATOR})*(?:${neighbours})(?![\\w-]))`;
