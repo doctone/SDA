@@ -4,9 +4,12 @@ import { Suspense } from "react";
 import { ChangeCoverageNote } from "@/components/change-coverage-note";
 import { SkillChange } from "@/components/skill-change";
 import { TrendLine } from "@/components/trend-line";
-import { formatMonth, formatShare } from "@/lib/format";
+import { formatPosts, formatShare, formatShownMonth } from "@/lib/format";
 import { describeSkillFilter, filterSkills, parseSkillFilter } from "@/lib/skill-filter";
-import { findMovers, getSkillTrends, MIN_MONTHS_PER_HALF, MIN_POSTS_FOR_MOVERS, type SkillTrend } from "@/lib/skill-trends";
+import { MIN_EMPLOYERS_FOR_CLEAR_CHANGE } from "@/lib/clear-changes";
+import { findMovers, getSkillTrends, MIN_MONTHS_PER_HALF, type SkillTrend } from "@/lib/skill-trends";
+
+const PLACES_READ = "Hacker News hiring threads and UK tech jobs on company job boards";
 
 export default function Home({ searchParams }: PageProps<"/">) {
   return (
@@ -31,14 +34,14 @@ async function Trends({ searchParams }: Pick<PageProps<"/">, "searchParams">) {
       </div>
     );
   }
-  const { months, comparedMonths, latestPostings, changeLeavesOutPlaces } = trends;
+  const { months, comparedMonths, latestPostings, isLatestUnfinished, changeLeavesOutPlaces } = trends;
   const skills = filterSkills(trends.skills, filter);
   const filterLabel = describeSkillFilter(filter);
-  const latestMonth = formatMonth(months[months.length - 1]);
+  const latestMonth = formatShownMonth({ month: months[months.length - 1], isUnfinished: isLatestUnfinished });
   return (
     <>
       <p className="mt-3 max-w-2xl text-sm text-muted">
-        {`The share of job posts that mention each skill. Latest: ${latestMonth}, ${latestPostings} posts.`}
+        {`The share of job posts that mention each skill, from ${PLACES_READ}. Latest: ${latestMonth}, ${formatPosts(latestPostings)} from every source.`}
       </p>
       {filterLabel !== null && (
         <p className="mt-3 text-sm">
@@ -54,7 +57,7 @@ async function Trends({ searchParams }: Pick<PageProps<"/">, "searchParams">) {
         <>
           {changeLeavesOutPlaces && <ChangeCoverageNote className="mt-3 max-w-2xl" />}
           <MoversPanel skills={skills} />
-          <SkillTable skills={skills} latestMonth={latestMonth} />
+          <SkillTable skills={skills} latestMonth={latestMonth} latestPostings={latestPostings} />
         </>
       )}
       <Method comparedMonths={comparedMonths} />
@@ -87,8 +90,8 @@ function MoverList({ title, skills, className = "" }: { title: string; skills: S
             <li key={skill.key}>
               <Link href={`/skills/${skill.key}`} className="flex items-baseline justify-between gap-4 px-4 py-3 text-sm hover:bg-raised">
                 <span className="font-display text-xl font-bold">{skill.label}</span>
-                <span>
-                  <SkillChange change={skill.change} /> pts
+                <span className="text-right">
+                  <SkillChange change={skill.change} />
                 </span>
               </Link>
             </li>
@@ -99,23 +102,26 @@ function MoverList({ title, skills, className = "" }: { title: string; skills: S
   );
 }
 
-function SkillTable({ skills, latestMonth }: { skills: SkillTrend[]; latestMonth: string }) {
+function SkillTable({ skills, latestMonth, latestPostings }: { skills: SkillTrend[]; latestMonth: string; latestPostings: number }) {
   return (
     <div className="card mt-8">
       <table aria-label="Skills by share of posts" className="w-full border-collapse text-sm tabular-nums">
         <thead>
           <tr className="bg-fg text-left text-xs text-canvas uppercase">
-            <th scope="col" className="w-10 py-2 pl-3 font-normal sm:w-14 sm:pl-4">#</th>
+            <th scope="col" className="w-8 py-2 pl-2 font-normal sm:w-14 sm:pl-4">#</th>
             <th scope="col" className="px-1 py-2 font-normal sm:px-2">Skill</th>
-            <th scope="col" className="w-16 px-1 py-2 font-normal sm:w-[40%] sm:px-2">Trend</th>
-            <th scope="col" className="px-1 py-2 text-right font-normal sm:px-2">{latestMonth}</th>
-            <th scope="col" className="py-2 pr-3 pl-1 text-right font-normal sm:pr-4 sm:pl-2">Change, pts</th>
+            <th scope="col" className="w-12 px-1 py-2 font-normal sm:w-[40%] sm:px-2">Trend</th>
+            <th scope="col" className="px-1 py-2 text-right text-[0.625rem] font-normal sm:px-2 sm:text-xs">
+              {latestMonth}
+              <span className="block normal-case">every source, {formatPosts(latestPostings)}</span>
+            </th>
+            <th scope="col" className="py-2 pr-2 pl-1 text-right font-normal sm:pr-4 sm:pl-2">Change</th>
           </tr>
         </thead>
         <tbody>
           {skills.map((skill, index) => (
             <tr key={skill.key} className="relative border-b border-fg last:border-0 hover:bg-raised">
-              <td className="py-3 pl-3 text-xs text-faint sm:pl-4">{index + 1}</td>
+              <td className="py-3 pl-2 text-xs text-faint sm:pl-4">{index + 1}</td>
               <td className="px-1 py-3 sm:px-2">
                 <Link href={`/skills/${skill.key}`} className="font-bold after:absolute after:inset-0">
                   {skill.label}
@@ -127,7 +133,7 @@ function SkillTable({ skills, latestMonth }: { skills: SkillTrend[]; latestMonth
                 </div>
               </td>
               <td className="px-1 py-3 text-right sm:px-2">{formatShare(skill.latest.share)}</td>
-              <td className="py-3 pr-3 pl-1 text-right text-xs sm:pr-4 sm:pl-2 sm:text-sm">
+              <td className="py-3 pr-2 pl-1 text-right text-xs sm:pr-4 sm:pl-2 sm:text-sm">
                 <SkillChange change={skill.change} />
               </td>
             </tr>
@@ -143,7 +149,10 @@ function Method({ comparedMonths }: { comparedMonths: number }) {
     <section className="mt-10 max-w-3xl text-sm text-muted">
       <h2 className="eyebrow text-fg">How this is counted</h2>
       <p className="mt-2">
-        {`The figures come from the hiring posts we collect, currently Hacker News hiring threads and UK tech jobs on company job boards, not the whole job market. A post counts once for each skill it mentions, in each month it is open. Change compares the average share over the latest ${comparedMonths} months with the ${comparedMonths} before, in percentage points, using only threads and companies we have read for at least ${MIN_MONTHS_PER_HALF} months of each. A trend line breaks where places we started or stopped reading make up a large part of the posts. Rising and falling leave out skills with fewer than ${MIN_POSTS_FOR_MOVERS} posts in both periods. Each trend line starts at zero and has its own scale.`}
+        {`The figures come from the hiring posts we collect, currently ${PLACES_READ}, not the whole job market. A post counts once for each skill it mentions, in each month it is open. Change compares the average share over the latest ${comparedMonths} months with the ${comparedMonths} before, in percentage points, using only threads and companies we have read for at least ${MIN_MONTHS_PER_HALF} months of each. A trend line breaks where places we started or stopped reading make up a large part of the posts. Each trend line starts at zero and has its own scale.`}
+      </p>
+      <p className="mt-2">
+        {`A skill is rising or falling only when its change is clear: big enough, and spread over enough employers, that chance alone would produce one like it less than 1 time in 100. All the posts from one employer count as one piece of evidence, however many it writes and however many months a job stays open. At least ${MIN_EMPLOYERS_FOR_CLEAR_CHANGE} employers must name the skill in one of the two periods. Anything else is shown as “no clear change”.`}
       </p>
     </section>
   );

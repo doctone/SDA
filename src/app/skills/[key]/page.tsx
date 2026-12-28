@@ -7,7 +7,7 @@ import { HighlightedExcerpt } from "@/components/highlighted-excerpt";
 import { SkillChange } from "@/components/skill-change";
 import { TrendChart } from "@/components/trend-chart";
 import type { MentionClass } from "@/lib/extraction";
-import { formatDay, formatMonth, formatShare } from "@/lib/format";
+import { formatDay, formatShare, formatShownMonth } from "@/lib/format";
 import { getSkillQuotes, getSkillTrends, type MonthPoint } from "@/lib/skill-trends";
 import { SKILL_LABELS } from "@/lib/skills";
 
@@ -57,18 +57,17 @@ async function SkillView({ params }: PageProps<"/skills/[key]">) {
       <h1 className="title mt-6">{label}</h1>
       <p className="mt-4 text-sm">
         <strong>{`${formatShare(latest.share)} of posts`}</strong>
-        {` in ${formatMonth(latest.month)}`}
-        {skill.change !== null && (
-          <>
-            {" · "}
-            <SkillChange change={skill.change} />
-            {` pts, latest ${trends.comparedMonths} months against the ${trends.comparedMonths} before`}
-          </>
-        )}
+        {` in ${formatShownMonth(latest)}, from every source`}
       </p>
       <p className="mt-1 text-sm text-muted">
         {`${latest.mentioned} of ${latest.postings} posts mention it. ${latest.askedFor} clearly ${latest.askedFor === 1 ? "asks" : "ask"} for it.`}
       </p>
+      {skill.change !== null && (
+        <div className="mt-4 text-sm">
+          <SkillChange change={skill.change} />
+          <p className="text-muted">{`Average share over the ${trends.comparedMonths} months before → the latest ${trends.comparedMonths} months.`}</p>
+        </div>
+      )}
       {trends.changeLeavesOutPlaces && <ChangeCoverageNote className="mt-1" />}
       <TrendChart points={skill.points} label={label} />
       <MonthlyFigures points={skill.points} />
@@ -93,7 +92,7 @@ function MonthlyFigures({ points }: { points: MonthPoint[] }) {
         <tbody>
           {[...points].reverse().map((point) => (
             <tr key={point.month} className="border-b border-line">
-              <td className="py-2">{formatMonth(point.month)}</td>
+              <td className="py-2">{formatShownMonth(point)}</td>
               <td className="py-2 text-right">{formatShare(point.share)}</td>
               <td className="py-2 text-right">{point.postings === null ? "–" : point.mentioned}</td>
               <td className="py-2 text-right">{point.postings ?? "–"}</td>

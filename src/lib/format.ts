@@ -11,6 +11,14 @@ export function formatFullMonth(month: string): string {
   return fullMonthYear.format(new Date(`${month}-01T00:00:00Z`));
 }
 
+export function formatShownMonth({ month, isUnfinished }: { month: string; isUnfinished: boolean }, format = formatMonth): string {
+  return isUnfinished ? `${format(month)} (unfinished)` : format(month);
+}
+
+export function formatPosts(count: number): string {
+  return `${count} ${count === 1 ? "post" : "posts"}`;
+}
+
 export function formatDay(date: Date): string {
   return day.format(date);
 }

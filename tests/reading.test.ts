@@ -69,7 +69,7 @@ it("starts reading when a worker starts and keeps the old figures on the pages u
 
     const during = await openPage("/");
     expect(await readShares(during)).toEqual([["Python", "50%"]]);
-    expect(await during.getByText("Latest: Jun 2026, 2 posts.").count()).toBe(1);
+    expect(await during.getByText("Latest: Jun 2026, 2 posts from every source.").count()).toBe(1);
     await during.goto("/skills/python");
     expect(await countQuotes(during)).toBe(1);
     await during.context().close();
@@ -84,7 +84,7 @@ it("starts reading when a worker starts and keeps the old figures on the pages u
     ["Python", "0%"],
     ["Rust", "0%"],
   ]);
-  expect(await after.getByText("Latest: Jul 2026, 1 posts.").count()).toBe(1);
+  expect(await after.getByText("Latest: Jul 2026, 1 post from every source.").count()).toBe(1);
   await after.goto("/skills/rust");
   expect(await countQuotes(after)).toBe(2);
 });

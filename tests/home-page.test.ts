@@ -3,14 +3,14 @@ import { describe, expect, it } from "vitest";
 import { monthlyThread, NOVEMBER_THREAD_ID, novemberThread } from "./support/hn-fixtures";
 import { hn, openPage, runScheduledCollection } from "./support/harness";
 
-/** Ten posts a month for a year. Python rises, Java falls, React holds, Elixir is too rare to rank. */
+/** Forty posts a month for a year, one per employer. Python rises, Java falls, React holds, Elixir has too few employers to be clear. */
 function yearOfThreads() {
   return Array.from({ length: 12 }, (_, index) => {
     const isRecent = index >= 6;
-    const python = isRecent ? 5 : 2;
-    const java = isRecent ? 2 : 5;
-    const texts = Array.from({ length: 10 }, (_, post) =>
-      [post < python && "Python.", post < java && "Java.", post < 4 && "React.", post === 9 && index >= 10 && "Elixir.", "Join us."].filter(Boolean).join(" "),
+    const python = isRecent ? 20 : 8;
+    const java = isRecent ? 8 : 20;
+    const texts = Array.from({ length: 40 }, (_, post) =>
+      [post < python && "Python.", post < java && "Java.", post < 16 && "React.", post >= 36 && index >= 10 && "Elixir.", "Join us."].filter(Boolean).join(" "),
     );
     const month = (index + 11) % 12;
     return monthlyThread(index === 0 ? 2025 : 2026, month + 1, texts);
@@ -20,9 +20,9 @@ function yearOfThreads() {
 function yearOfDatabasesAndLanguages() {
   return Array.from({ length: 12 }, (_, index) => {
     const isRecent = index >= 6;
-    const [rising, falling] = isRecent ? [5, 2] : [2, 5];
-    const texts = Array.from({ length: 10 }, (_, post) =>
-      [post < rising && "Python, Postgres, Snowflake.", post < falling && "Java, MySQL, Kafka.", post < 4 && "Redis.", "Join us."].filter(Boolean).join(" "),
+    const [rising, falling] = isRecent ? [20, 8] : [8, 20];
+    const texts = Array.from({ length: 40 }, (_, post) =>
+      [post < rising && "Python, Postgres, Snowflake.", post < falling && "Java, MySQL, Kafka.", post < 16 && "Redis.", "Join us."].filter(Boolean).join(" "),
     );
     return monthlyThread(index === 0 ? 2025 : 2026, ((index + 11) % 12) + 1, texts);
   }).flat();
@@ -32,7 +32,7 @@ async function readTable(page: Page): Promise<string[][]> {
   const table = page.getByRole("table", { name: "Skills by share of posts" });
   await table.waitFor();
   const rows = await table.locator("tbody tr").all();
-  return Promise.all(rows.map(async (row) => (await row.locator("td").allInnerTexts()).map((cell) => cell.trim()).filter(Boolean)));
+  return Promise.all(rows.map(async (row) => (await row.locator("td").allInnerTexts()).map((cell) => cell.replace(/\s+/g, " ").trim()).filter(Boolean)));
 }
 
 async function readMovers(page: Page, name: string): Promise<string[]> {
@@ -55,14 +55,14 @@ describe("home page", () => {
     const page = await openPage("/");
 
     expect(await readTable(page)).toEqual([
-      ["1", "Python", "50%", "▲ +30.0"],
-      ["2", "React", "40%", "0.0"],
-      ["3", "Java", "20%", "▼ −30.0"],
-      ["4", "Elixir", "10%", "▲ +3.3"],
+      ["1", "Python", "50%", "▲ +30.0 pts 20% → 50%"],
+      ["2", "React", "40%", "No clear change 40% → 40%, 0.0 pts"],
+      ["3", "Java", "20%", "▼ −30.0 pts 50% → 20%"],
+      ["4", "Elixir", "10%", "No clear change 0% → 3%, +3.3 pts"],
     ]);
-    expect(await readMovers(page, "Rising")).toEqual(["Python ▲ +30.0 pts"]);
-    expect(await readMovers(page, "Falling")).toEqual(["Java ▼ −30.0 pts"]);
-    expect(await page.getByText("Latest: Nov 2026, 10 posts.").count()).toBe(1);
+    expect(await readMovers(page, "Rising")).toEqual(["Python ▲ +30.0 pts 20% → 50%"]);
+    expect(await readMovers(page, "Falling")).toEqual(["Java ▼ −30.0 pts 50% → 20%"]);
+    expect(await page.getByText("from Hacker News hiring threads and UK tech jobs on company job boards. Latest: Nov 2026, 40 posts from every source.").count()).toBe(1);
 
     await page.getByRole("table").getByRole("link", { name: "Python" }).click();
     await page.waitForURL("/skills/python");
@@ -75,14 +75,14 @@ describe("home page", () => {
     const page = await openPage("/?type=database");
 
     expect(await readTable(page)).toEqual([
-      ["1", "Postgres", "50%", "▲ +30.0"],
-      ["2", "Snowflake", "50%", "▲ +30.0"],
-      ["3", "Redis", "40%", "0.0"],
-      ["4", "Kafka", "20%", "▼ −30.0"],
-      ["5", "MySQL", "20%", "▼ −30.0"],
+      ["1", "Postgres", "50%", "▲ +30.0 pts 20% → 50%"],
+      ["2", "Snowflake", "50%", "▲ +30.0 pts 20% → 50%"],
+      ["3", "Redis", "40%", "No clear change 40% → 40%, 0.0 pts"],
+      ["4", "Kafka", "20%", "▼ −30.0 pts 50% → 20%"],
+      ["5", "MySQL", "20%", "▼ −30.0 pts 50% → 20%"],
     ]);
-    expect(await readMovers(page, "Rising")).toEqual(["Postgres ▲ +30.0 pts", "Snowflake ▲ +30.0 pts"]);
-    expect(await readMovers(page, "Falling")).toEqual(["MySQL ▼ −30.0 pts", "Kafka ▼ −30.0 pts"]);
+    expect(await readMovers(page, "Rising")).toEqual(["Postgres ▲ +30.0 pts 20% → 50%", "Snowflake ▲ +30.0 pts 20% → 50%"]);
+    expect(await readMovers(page, "Falling")).toEqual(["MySQL ▼ −30.0 pts 50% → 20%", "Kafka ▼ −30.0 pts 50% → 20%"]);
 
     await page.getByRole("link", { name: "Show all skills" }).click();
     await page.waitForURL("/");
@@ -125,8 +125,8 @@ describe("home page", () => {
     const page = await openPage("/?group=data-pipelines");
 
     expect((await readTable(page)).map(([, skill]) => skill)).toEqual(["Snowflake", "Kafka"]);
-    expect(await readMovers(page, "Rising")).toEqual(["Snowflake ▲ +30.0 pts"]);
-    expect(await readMovers(page, "Falling")).toEqual(["Kafka ▼ −30.0 pts"]);
+    expect(await readMovers(page, "Rising")).toEqual(["Snowflake ▲ +30.0 pts 20% → 50%"]);
+    expect(await readMovers(page, "Falling")).toEqual(["Kafka ▼ −30.0 pts 50% → 20%"]);
   });
 
   it("shows every skill for an unknown type or group", async () => {

@@ -42,8 +42,9 @@ Three more schedules save the open jobs of the companies we follow, on Tuesdays:
 List each company once, on the board it uses now. To stop reading one, set `stoppedOn` to the
 date and leave it in the list, so its saved jobs keep its name. The UK tech jobs
 among them count towards the same figures as HN posts: see
-[ADR 4](docs/adr/0004-one-set-of-figures.md). Which jobs count is decided in
-`src/lib/listing-rules.ts`; after changing it, start the `rebuildSource` workflow with the input
+[ADR 4](docs/adr/0004-one-set-of-figures.md). A skill is called rising or falling only when
+its change is clear: see [ADR 6](docs/adr/0006-only-clear-changes-rise-or-fall.md). Which jobs
+count is decided in `src/lib/listing-rules.ts`; after changing it, start the `rebuildSource` workflow with the input
 `{"source": "greenhouse"}` to apply it to saved jobs, then again for `ashby` and `lever`.
 
 `HISTORY_MONTHS` in `src/lib/env.ts` sets how many months are collected and shown. To read
