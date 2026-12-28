@@ -40,6 +40,13 @@ free, repeatable and good enough for product names.
 (language, framework, database, cloud and so on) and any number of groups. It is
 applied when a question is asked, so regrouping never means reading posts again.
 
+Updated 2026-12-28: the types are now languages, frameworks and APIs, cloud and
+infrastructure, databases and data tools, machine learning, building with AI, AI models,
+and AI coding tools. "AI" was one type for things that answer different questions: a
+library such as PyTorch, a way of building such as RAG, a model such as Claude and a
+coding tool such as Claude Code. The `llm-apps` and `machine-learning` groups are gone,
+because the new types replace them.
+
 **4. Everything is still a share of posts**, as in [ADR 1](0001-passive-trends.md). A
 post with two backend jobs counts once for backend.
 

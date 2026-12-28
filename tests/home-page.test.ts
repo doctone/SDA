@@ -78,14 +78,44 @@ describe("home page", () => {
       ["1", "Postgres", "50%", "▲ +30.0"],
       ["2", "Snowflake", "50%", "▲ +30.0"],
       ["3", "Redis", "40%", "0.0"],
-      ["4", "MySQL", "20%", "▼ −30.0"],
+      ["4", "Kafka", "20%", "▼ −30.0"],
+      ["5", "MySQL", "20%", "▼ −30.0"],
     ]);
     expect(await readMovers(page, "Rising")).toEqual(["Postgres ▲ +30.0 pts", "Snowflake ▲ +30.0 pts"]);
-    expect(await readMovers(page, "Falling")).toEqual(["MySQL ▼ −30.0 pts"]);
+    expect(await readMovers(page, "Falling")).toEqual(["MySQL ▼ −30.0 pts", "Kafka ▼ −30.0 pts"]);
 
     await page.getByRole("link", { name: "Show all skills" }).click();
     await page.waitForURL("/");
     await page.getByRole("table").getByRole("link", { name: "Python" }).waitFor();
+  });
+
+  it("narrows the page to each type and shows only its skills", async () => {
+    const skillsByType = {
+      language: { name: "Languages", skills: ["Python", "SQL"] },
+      framework: { name: "Frameworks and APIs", skills: ["GraphQL", "React"] },
+      cloud: { name: "Cloud and infrastructure", skills: ["AWS", "Kubernetes", "Linux"] },
+      database: { name: "Databases and data tools", skills: ["Airflow", "dbt", "Kafka", "Postgres", "Spark"] },
+      "machine-learning": { name: "Machine learning", skills: ["Hugging Face", "PyTorch", "TensorFlow"] },
+      "building-with-ai": { name: "Building with AI", skills: ["AI agents", "Evals", "LangChain", "LLMs", "MCP", "RAG"] },
+      "ai-models": { name: "AI models", skills: ["Claude", "Gemini", "OpenAI"] },
+      "ai-coding-tools": { name: "AI coding tools", skills: ["Claude Code", "Codex", "Copilot", "Cursor"] },
+    };
+    const everySkill = [
+      "Python, SQL, GraphQL, React, AWS, Kubernetes, Linux.",
+      "Airflow, dbt, Kafka, Postgres, Spark, Hugging Face, PyTorch, TensorFlow.",
+      "AI agents, evals, LangChain, LLMs, MCP, RAG.",
+      "Models: Claude, Gemini, OpenAI.",
+      "Tools: Claude Code, Codex, Copilot, Cursor.",
+    ].join("<p>");
+    await hn.publish(...monthlyThread(2026, 11, [everySkill]));
+    await runScheduledCollection();
+    const page = await openPage("/");
+
+    for (const [type, { name, skills }] of Object.entries(skillsByType)) {
+      await page.goto(`/?type=${type}`);
+      expect((await readTable(page)).map(([, skill]) => skill)).toEqual(skills);
+      expect(await page.getByText(`Showing: ${name}.`).count()).toBe(1);
+    }
   });
 
   it("narrows every list to one group", async () => {

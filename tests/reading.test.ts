@@ -89,6 +89,43 @@ it("starts reading when a worker starts and keeps the old figures on the pages u
   expect(await countQuotes(after)).toBe(2);
 });
 
+it("shows newly tracked skills in past months from stored posts, without asking HN", async () => {
+  await hn.publish(
+    ...monthlyThread(2026, 5, ["We build AI agents and MCP servers.", "Claude Code daily."]),
+    ...monthlyThread(2026, 6, ["Python.", "Python."]),
+  );
+  await runScheduledCollection();
+  await moveStoredPostsToOldVersion();
+  await sql`delete from skill_mentions where skill_key in ('agents', 'mcp', 'claude-code')`;
+  await sql`insert into skill_mentions (post_id, comment_id, skill_key, mention_class, excerpt, extraction_version)
+    select p.id, p.source_id::bigint, 'claude', 'unclassified', 'Claude Code daily.', ${OLD_VERSION} from posts p where p.text like '%Claude Code%'`;
+  const before = await openPage("/");
+  expect(await readShares(before)).toEqual([
+    ["Python", "100%"],
+    ["Claude", "0%"],
+  ]);
+  await before.context().close();
+  const requestsBefore = await hn.requests();
+
+  await startNewWorker();
+  await readingFinished();
+
+  const after = await openPage("/");
+  expect(await readShares(after)).toEqual([
+    ["Python", "100%"],
+    ["AI agents", "0%"],
+    ["Claude Code", "0%"],
+    ["MCP", "0%"],
+  ]);
+  for (const skill of ["agents", "mcp", "claude-code"]) {
+    await after.goto(`/skills/${skill}`);
+    await after.getByText("Monthly figures").click();
+    await after.getByRole("row", { name: "May 2026 50% 1 2" }).waitFor();
+    expect(await countQuotes(after)).toBe(1);
+  }
+  expect(await hn.requests()).toEqual(requestsBefore);
+});
+
 it("changes nothing when it runs twice", async () => {
   await hn.publish(...monthlyThread(2026, 6, ["Our stack: Python.", "Join us."]));
   await runScheduledCollection();
