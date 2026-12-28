@@ -48,7 +48,7 @@ async function readTable(page: Page): Promise<string[][]> {
   const table = page.getByRole("table", { name: "Skills by share of posts" });
   await table.waitFor();
   const rows = await table.locator("tbody tr").all();
-  return Promise.all(rows.map(async (row) => (await row.locator("td").allInnerTexts()).map((cell) => cell.trim()).filter(Boolean).slice(1)));
+  return Promise.all(rows.map(async (row) => (await row.locator("td").allInnerTexts()).map((cell) => cell.replace(/\s+/g, " ").trim()).filter(Boolean).slice(1)));
 }
 
 async function homeSkills(): Promise<string[][]> {
@@ -224,16 +224,16 @@ async function countLines(): Promise<number | undefined> {
 it("does not mistake a company that joins part-way for a change in demand", async () => {
   await publishYearOfPosts(2);
   expect(await homeSkills()).toEqual([
-    ["Python", "50%", "0.0"],
-    ["Rust", "50%", "0.0"],
+    ["Python", "50%", "No clear change 50% → 50%, 0.0 pts"],
+    ["Rust", "50%", "No clear change 50% → 50%, 0.0 pts"],
   ]);
   expect(await readMovers()).toEqual(["No clear movers.", "No clear movers."]);
   await addJoiningCompany(4);
   await setReading(joining.name, 1, 0);
 
   expect(await homeSkills()).toEqual([
-    ["Python", "75%", "0.0"],
-    ["Rust", "25%", "0.0"],
+    ["Python", "75%", "No clear change 50% → 50%, 0.0 pts"],
+    ["Rust", "25%", "No clear change 50% → 50%, 0.0 pts"],
   ]);
   expect(await readMovers()).toEqual(["No clear movers.", "No clear movers."]);
   expect(await countLines()).toBe(2);
@@ -243,11 +243,11 @@ it("counts a company towards change once it has enough months in both halves", a
   await publishYearOfPosts(2);
   await addJoiningCompany(4);
   await setReading(joining.name, 7, 0);
-  expect((await homeSkills()).map(([, , change]) => change)).toEqual(["0.0", "0.0"]);
+  expect((await homeSkills()).map(([, , change]) => change)).toEqual(["No clear change 50% → 50%, 0.0 pts", "No clear change 50% → 50%, 0.0 pts"]);
 
   await setReading(joining.name, 8, 0);
 
-  expect((await homeSkills()).map(([, , change]) => change)).toEqual(["▲ +12.5", "▼ −12.5"]);
+  expect((await homeSkills()).map(([, , change]) => change)).toEqual(["No clear change 63% → 75%, +12.5 pts", "No clear change 38% → 25%, −12.5 pts"]);
 });
 
 it("does not mistake a company we stopped reading for a change in demand", async () => {
@@ -256,8 +256,8 @@ it("does not mistake a company we stopped reading for a change in demand", async
   await setReading(joining.name, 11, 4);
 
   expect(await homeSkills()).toEqual([
-    ["Python", "50%", "0.0"],
-    ["Rust", "50%", "0.0"],
+    ["Python", "50%", "No clear change 50% → 50%, 0.0 pts"],
+    ["Rust", "50%", "No clear change 50% → 50%, 0.0 pts"],
   ]);
   expect(await countLines()).toBe(2);
 });
@@ -284,7 +284,7 @@ it("counts a company as read while it has any job open, even if none of them are
   await sql`update posts set last_seen_at = ${monthsAgo(6)} where company = ${joining.name} and title = 'Software Engineer'`;
 
   expect(await homeSkills()).toEqual([
-    ["Python", "50%", "▼ −10.0"],
-    ["Rust", "50%", "▲ +10.0"],
+    ["Python", "50%", "No clear change 60% → 50%, −10.0 pts"],
+    ["Rust", "50%", "No clear change 40% → 50%, +10.0 pts"],
   ]);
 });

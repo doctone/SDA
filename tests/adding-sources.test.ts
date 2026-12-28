@@ -40,7 +40,7 @@ async function readHome(url: string): Promise<{ latest: string | undefined; skil
   await table.waitFor();
   const rows = await table.locator("tbody tr").all();
   const skills = await Promise.all(rows.map(async (row) => (await row.locator("td").allInnerTexts()).map((cell) => cell.trim()).filter(Boolean).slice(1, 3)));
-  const latest = /Latest: (.*? posts)\./.exec(await page.getByRole("main").innerText())?.[1];
+  const latest = /Latest: (.*? posts?) from every source\./.exec(await page.getByRole("main").innerText())?.[1];
   await page.context().close();
   return { latest, skills };
 }
@@ -81,7 +81,7 @@ it("collects, rebuilds and counts a source added with its own file and one entry
   await Promise.all([hnSchedule, greenhouseSchedule, "collect-made-up-notices"].map((id) => firstCollectionFinished(stack.client, id)));
   const url = await stack.startWeb();
   const expected = {
-    latest: `${labelOf(0)}, 4 posts`,
+    latest: `${labelOf(0)} (unfinished), 4 posts`,
     skills: [
       ["Kafka", "50%"],
       ["Python", "50%"],
@@ -104,7 +104,7 @@ it("fetches only the missing months when the history setting is raised, and make
   const stack = await openStack();
   await stack.startWorker({ HISTORY_MONTHS: "4" });
   await Promise.all([hnSchedule, greenhouseSchedule].map((id) => firstCollectionFinished(stack.client, id)));
-  const figuresFor = (count: number) => Array.from({ length: count }, (_, index) => (index === 0 ? [labelOf(0), "100%", "2", "2"] : [labelOf(index), "100%", "1", "1"]));
+  const figuresFor = (count: number) => Array.from({ length: count }, (_, index) => (index === 0 ? [`${labelOf(0)} (unfinished)`, "100%", "2", "2"] : [labelOf(index), "100%", "1", "1"]));
   expect(await readMonthlyFigures(await stack.startWeb({ HISTORY_MONTHS: "4" }))).toEqual(figuresFor(4));
   await stack.stopProcesses();
   const requestsBefore = (await hn.requests()).length;

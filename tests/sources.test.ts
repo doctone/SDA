@@ -35,13 +35,13 @@ async function readTable(page: Page): Promise<string[][]> {
   const table = page.getByRole("table", { name: "Skills by share of posts" });
   await table.waitFor();
   const rows = await table.locator("tbody tr").all();
-  return Promise.all(rows.map(async (row) => (await row.locator("td").allInnerTexts()).map((cell) => cell.trim()).filter(Boolean).slice(1)));
+  return Promise.all(rows.map(async (row) => (await row.locator("td").allInnerTexts()).map((cell) => cell.replace(/\s+/g, " ").trim()).filter(Boolean).slice(1)));
 }
 
 async function homeFigures(): Promise<{ latest: string | undefined; skills: string[][] }> {
   const page = await openPage("/");
   const skills = await readTable(page);
-  const latest = /Latest: (.*? posts)\./.exec(await page.getByRole("main").innerText())?.[1];
+  const latest = /Latest: (.*? posts?) from every source\./.exec(await page.getByRole("main").innerText())?.[1];
   await page.context().close();
   return { latest, skills };
 }
@@ -57,7 +57,7 @@ it("counts posts from every source in one set of figures", async () => {
   await publishBothSources();
   await collectBothSources();
 
-  expect(await homeFigures()).toEqual({ latest: `${labelOf(0)}, 8 posts`, skills: BOTH_SOURCES });
+  expect(await homeFigures()).toEqual({ latest: `${labelOf(0)} (unfinished), 8 posts`, skills: BOTH_SOURCES });
   expect(await sql`select source, count(*)::integer as posts from counted_posts group by source order by source`).toEqual([
     { source: "greenhouse", posts: 4 },
     { source: "hn", posts: 4 },
@@ -78,7 +78,7 @@ it("counts only tech jobs in the UK", async () => {
   );
   await collectBothSources();
 
-  expect(await homeFigures()).toEqual({ latest: `${labelOf(0)}, 3 posts`, skills: [["Python", "100%", "–"]] });
+  expect(await homeFigures()).toEqual({ latest: `${labelOf(0)} (unfinished), 3 posts`, skills: [["Python", "100%", "–"]] });
 });
 
 it("shows posts from every source on the skill page, newest first, each linking to its original", async () => {
@@ -104,12 +104,12 @@ it("does not mistake a newly added source for a change in demand", async () => {
   await runGreenhouseCollection();
 
   expect(before.skills).toEqual([
-    ["Python", "50%", "0.0"],
-    ["Rust", "50%", "0.0"],
+    ["Python", "50%", "No clear change 50% → 50%, 0.0 pts"],
+    ["Rust", "50%", "No clear change 50% → 50%, 0.0 pts"],
   ]);
   expect((await homeFigures()).skills).toEqual([
-    ["Python", "75%", "0.0"],
-    ["Rust", "25%", "0.0"],
+    ["Python", "75%", "No clear change 50% → 50%, 0.0 pts"],
+    ["Rust", "25%", "No clear change 50% → 50%, 0.0 pts"],
   ]);
   const page = await openPage("/skills/python");
   const line = await page.getByRole("figure", { name: "Share of posts by month" }).locator("path").getAttribute("d");
@@ -145,8 +145,8 @@ it("counts a source towards change once it has enough months in both halves", as
   const { skills } = await homeFigures();
 
   expect(skills).toEqual([
-    ["Rust", "50%", "▼ −2.8"],
-    ["Python", "50%", "▲ +2.8"],
+    ["Rust", "50%", "No clear change 67% → 64%, −2.8 pts"],
+    ["Python", "50%", "No clear change 33% → 36%, +2.8 pts"],
   ]);
 });
 
@@ -160,7 +160,7 @@ it("waits for every source before showing a new month", async () => {
 
   await hn.publish(...threadFrom(0, ["Rust."]));
   await runScheduledCollection();
-  expect((await homeFigures()).latest).toBe(`${labelOf(0)}, 2 posts`);
+  expect((await homeFigures()).latest).toBe(`${labelOf(0)} (unfinished), 2 posts`);
 });
 
 it("counts a job in each month it was open, and not after it closed", async () => {
@@ -172,7 +172,7 @@ it("counts a job in each month it was open, and not after it closed", async () =
 
   const { latest, skills } = await homeFigures();
 
-  expect(latest).toBe(`${labelOf(0)}, 2 posts`);
+  expect(latest).toBe(`${labelOf(0)} (unfinished), 2 posts`);
   expect(skills.map(([skill, share]) => [skill, share])).toEqual([
     ["Python", "50%"],
     ["Rust", "50%"],
@@ -254,7 +254,7 @@ it("drops a removed HN post from the figures", async () => {
 
   await removePosts("--post", String(removed.id));
 
-  expect((await homeFigures()).latest).toBe(`${labelOf(0)}, 7 posts`);
+  expect((await homeFigures()).latest).toBe(`${labelOf(0)} (unfinished), 7 posts`);
   expect(await sql`select 1 from posts where source = 'hn' and source_id = ${String(removed.id)}`).toHaveLength(0);
 });
 

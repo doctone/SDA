@@ -4,7 +4,7 @@ One page per skill: its latest share and change, a chart of share by month, the 
 
 ## Sub-features
 
-- `skill-summary` shows the latest share, the change, and how many posts mention it and clearly ask for it.
+- `skill-summary` shows the latest share from every source, how many posts mention it and clearly ask for it, and the change with the two average shares it compares.
 - `skill-chart` draws share by month from zero, with a break at any month that has not been collected.
 - `skill-month` shows one month's count, share and total above the chart: the latest, or the one picked by hovering, tapping, sliding or the arrow keys.
 - `skill-figures` opens a table of month, share, posts mentioning it and all posts.

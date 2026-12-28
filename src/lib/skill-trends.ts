@@ -1,4 +1,5 @@
 import { selectCountedPosts, SOURCES } from "../sources";
+import { getChangeEvidence, isChangeClear, type ChangeEvidence, type MonthWeight } from "./clear-changes";
 import { getSql } from "./db";
 import { readEnv } from "./env";
 import type { MentionClass } from "./extraction";
@@ -7,8 +8,6 @@ import { SKILLS, type SkillDefinition } from "./skills";
 
 /** Months of data each half needs before the two are compared. */
 export const MIN_MONTHS_PER_HALF = 3;
-/** Skills below this many posts in both halves are too noisy to call rising or falling. */
-export const MIN_POSTS_FOR_MOVERS = 10;
 const MOVERS_SHOWN = 5;
 const MIN_SHARE_TO_BREAK_LINE = 0.1;
 
@@ -23,20 +22,28 @@ export type MonthPoint = {
   share: number | null;
   /** True when the mix of sources or companies differs so much from the month before that the two shares are not comparable. */
   startsNewLine: boolean;
+  isUnfinished: boolean;
+};
+
+export type ShareChange = {
+  beforeShare: number;
+  recentShare: number;
+  points: number;
+  isClear: boolean;
 };
 
 export type SkillTrend = Pick<SkillDefinition, "key" | "label" | "type" | "groups"> & {
   points: MonthPoint[];
   latest: MonthPoint;
-  /** Mean monthly share of the latest half minus the half before, in percentage points to 1 decimal. */
-  change: number | null;
-  hasEnoughPosts: boolean;
+  /** Mean monthly share of the latest half against the half before. Null until both have enough months. */
+  change: ShareChange | null;
 };
 
 export type SkillTrends = {
   months: string[];
   comparedMonths: number;
   latestPostings: number;
+  isLatestUnfinished: boolean;
   changeLeavesOutPlaces: boolean;
   /** Ranked by share in the latest month. */
   skills: SkillTrend[];
@@ -66,9 +73,23 @@ function countMentions(points: MonthPoint[]): number {
   return points.reduce((sum, point) => sum + point.mentioned, 0);
 }
 
-function toTrend(skill: SkillDefinition, points: MonthPoint[], comparablePoints: MonthPoint[]): SkillTrend {
-  const [before, recent] = splitInHalf(comparablePoints);
-  const [beforeShare, recentShare] = [meanShare(before), meanShare(recent)];
+function compareHalves(comparablePoints: MonthPoint[], evidence: ChangeEvidence | undefined): ShareChange | null {
+  const [beforeShare, recentShare] = splitInHalf(comparablePoints).map(meanShare);
+  if (beforeShare === null || recentShare === null) {
+    return null;
+  }
+  const difference = recentShare - beforeShare;
+  return { beforeShare, recentShare, points: Math.round(difference * 1000) / 10, isClear: isChangeClear(difference, evidence) };
+}
+
+function weighMonths(months: string[], postings: Map<string, number>): MonthWeight[] {
+  return splitInHalf(months).flatMap((half, index) => {
+    const read = half.filter((month) => postings.get(month));
+    return read.map((month) => ({ month, weight: (index === 0 ? -1 : 1) / (read.length * (postings.get(month) ?? 1)) }));
+  });
+}
+
+function toTrend(skill: SkillDefinition, points: MonthPoint[], change: ShareChange | null): SkillTrend {
   return {
     key: skill.key,
     label: skill.label,
@@ -76,8 +97,7 @@ function toTrend(skill: SkillDefinition, points: MonthPoint[], comparablePoints:
     groups: skill.groups,
     points,
     latest: points[points.length - 1],
-    change: beforeShare === null || recentShare === null ? null : Math.round((recentShare - beforeShare) * 1000) / 10,
-    hasEnoughPosts: Math.max(countMentions(before), countMentions(recent)) >= MIN_POSTS_FOR_MOVERS,
+    change,
   };
 }
 
@@ -166,7 +186,11 @@ export async function getSkillTrends(): Promise<SkillTrends | null> {
   const monthsByPlace = groupMonthsByPlace(monthRows, readingRows, months);
   const comparablePlaces = findComparablePlaces(months, monthsByPlace);
   const monthsStartingNewLine = findMonthsStartingNewLine(months, monthRows, sourcesByMonth, monthsByPlace);
-  const countRows = await sql<CountRow[]>`
+  const sumByMonth = (rows: MonthRow[]) => new Map(months.map((month) => [month, sumPostings(rows.filter((row) => row.month === month))]));
+  const allPostings = sumByMonth(monthRows);
+  const comparablePostings = sumByMonth(monthRows.filter(({ place }) => comparablePlaces.includes(place)));
+  const comparedPosts = sql`select post_id, month from (${readPosts}) p where place = any(${comparablePlaces})`;
+  const loadCounts = sql<CountRow[]>`
     select
       p.month,
       m.skill_key as "skillKey",
@@ -177,11 +201,11 @@ export async function getSkillTrends(): Promise<SkillTrends | null> {
     join skill_mentions m on m.post_id = p.post_id and m.extraction_version = ${version}
     group by p.month, m.skill_key, "isCompared"
   `;
+  const [countRows, evidence] = await Promise.all([loadCounts, getChangeEvidence(sql, comparedPosts, weighMonths(months, comparablePostings), version)]);
   const countsOf = Map.groupBy(countRows, (row) => `${row.skillKey} ${row.month}`);
 
-  const sumByMonth = (rows: MonthRow[]) => new Map(months.map((month) => [month, sumPostings(rows.filter((row) => row.month === month))]));
-  const allPostings = sumByMonth(monthRows);
-  const comparablePostings = sumByMonth(monthRows.filter(({ place }) => comparablePlaces.includes(place)));
+  const currentMonth = new Date().toISOString().slice(0, 7);
+  const isUnfinished = (month: string) => month >= currentMonth;
 
   const toPoints = (skillKey: string, postingsByMonth: Map<string, number>, isIncluded: (count: CountRow) => boolean): MonthPoint[] =>
     months.map((month) => {
@@ -195,10 +219,14 @@ export async function getSkillTrends(): Promise<SkillTrends | null> {
         askedFor: counts.reduce((sum, count) => sum + count.askedFor, 0),
         share: postings === 0 ? null : mentioned / postings,
         startsNewLine: monthsStartingNewLine.has(month),
+        isUnfinished: isUnfinished(month),
       };
     });
 
-  const skills = SKILLS.map((skill) => toTrend(skill, toPoints(skill.key, allPostings, () => true), toPoints(skill.key, comparablePostings, ({ isCompared }) => isCompared)))
+  const skills = SKILLS.map((skill) => {
+    const comparablePoints = toPoints(skill.key, comparablePostings, ({ isCompared }) => isCompared);
+    return toTrend(skill, toPoints(skill.key, allPostings, () => true), compareHalves(comparablePoints, evidence.get(skill.key)));
+  })
     .filter((skill) => countMentions(skill.points) > 0)
     .sort((a, b) => b.latest.mentioned - a.latest.mentioned || countMentions(b.points) - countMentions(a.points) || a.label.localeCompare(b.label));
 
@@ -206,6 +234,7 @@ export async function getSkillTrends(): Promise<SkillTrends | null> {
     months,
     comparedMonths: months.length / 2,
     latestPostings: allPostings.get(latestMonth) ?? 0,
+    isLatestUnfinished: isUnfinished(latestMonth),
     changeLeavesOutPlaces: comparablePlaces.length > 0 && monthRows.some(({ place, month }) => month === latestMonth && !comparablePlaces.includes(place)),
     skills,
   };
@@ -218,10 +247,10 @@ export function findMovers(skills: SkillTrend[]): Movers | null {
   if (skills.every((skill) => skill.change === null)) {
     return null;
   }
-  const byChange = skills.filter((skill) => skill.hasEnoughPosts).sort((a, b) => (b.change ?? 0) - (a.change ?? 0));
+  const clear = skills.flatMap(({ change, ...skill }) => (change?.isClear ? [{ ...skill, change }] : [])).sort((a, b) => b.change.points - a.change.points);
   return {
-    rising: byChange.filter((skill) => (skill.change ?? 0) > 0).slice(0, MOVERS_SHOWN),
-    falling: byChange.filter((skill) => (skill.change ?? 0) < 0).reverse().slice(0, MOVERS_SHOWN),
+    rising: clear.filter(({ change }) => change.points > 0).slice(0, MOVERS_SHOWN),
+    falling: clear.filter(({ change }) => change.points < 0).reverse().slice(0, MOVERS_SHOWN),
   };
 }
 
