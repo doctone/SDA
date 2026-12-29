@@ -50,7 +50,7 @@ async function readMovers(page: Page): Promise<{ rising: string[]; falling: stri
 }
 
 async function readRow(page: Page, skill: string): Promise<string[]> {
-  const row = page.getByRole("table", { name: "Skills by share of posts" }).getByRole("row").filter({ hasText: skill });
+  const row = page.getByRole("table", { name: "skills by share of posts" }).getByRole("row").filter({ hasText: skill });
   await row.waitFor();
   return (await row.locator("td").allInnerTexts()).map((cell) => cell.replace(/\s+/g, " ").trim()).filter(Boolean).slice(1);
 }
@@ -78,7 +78,7 @@ it("calls a skill rising when many employers start naming it", async () => {
   const newEmployers = Array.from({ length: 12 }, (_, index) => ({ employer: `Newcomer ${index + 1}`, text: "Kafka." }));
   await publishYear((isRecent) => [...steadyPosts(), ...(isRecent ? newEmployers : [])]);
 
-  expect(await readMovers(await openPage("/"))).toEqual({ rising: ["Kafka ▲ +16.2 pts 30% → 46%"], falling: ["No clear movers."] });
+  expect(await readMovers(await openPage("/"))).toEqual({ rising: ["Kafka Databases and data tools ▲ +16.2 pts 30% → 46%"], falling: ["No clear movers."] });
 });
 
 it("does not call a skill rising when one employer writes the same number of extra posts", async () => {
@@ -120,7 +120,8 @@ it("shows no movers and no arrows when every change is small", async () => {
   expect(await readMovers(page)).toEqual(NO_CLEAR_MOVERS);
   expect(await readRow(page, "Kafka")).toEqual(["Kafka", "40%", "No clear change 35% → 40%, +5.0 pts"]);
   expect(await readRow(page, "Java")).toEqual(["Java", "35%", "No clear change 40% → 35%, −5.0 pts"]);
-  expect(await page.getByRole("table").innerText()).not.toMatch(/[▲▼]/);
+  expect(await page.getByRole("main").innerText()).not.toMatch(/ (is|are) (rising|falling):/);
+  expect((await page.getByRole("table").allInnerTexts()).join(" ")).not.toMatch(/[▲▼]/);
   await page.goto("/skills/kafka");
   await page.getByText("No clear change").waitFor();
   expect(await page.getByRole("main").innerText()).not.toMatch(/[▲▼]/);

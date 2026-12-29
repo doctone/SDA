@@ -40,7 +40,10 @@ Drive the browser with the T3 preview tools (`mcp__t3-code__preview_open`, `prev
 | Handle | Locator |
 |---|---|
 | Rising, Falling | `role=region[name='Rising']`, `role=region[name='Falling']` |
-| Skills table | `role=table[name='Skills by share of posts']` |
+| Overview | `role=region[name='Types of skill']` |
+| Section for a type | `role=region[name='<Type label>']` |
+| Skills table | `role=table[name='<Type label>: skills by share of posts']` |
+| Search | `role=searchbox[name='Find a skill']`, then `role=list[name='Matching skills']` |
 | Skill link | `role=link[name='<Skill label>']` inside the table |
 | Monthly figures | the `Monthly figures` disclosure, then `role=table[name='Monthly figures']` |
 | Quotes | `role=region[name='What employers wrote']`, with the skill in `mark` |

@@ -57,6 +57,10 @@ docker compose exec worker pnpm exec tsx scripts/remove-posts.ts --post <HN item
 docker compose exec worker pnpm exec tsx scripts/remove-posts.ts --author <HN username>
 ```
 
+The home page has a section for each type of skill. A type's total is the share of posts that
+name any of its skills, so a post naming two of them counts once. The takeaway above each
+table is written by fixed rules in `src/lib/takeaway.ts`.
+
 Each skill in `src/lib/skills.ts` has one type and any number of groups. Narrow the home
 page with either, for example `/?type=database` or `/?group=data-pipelines`.
 

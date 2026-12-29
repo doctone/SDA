@@ -32,9 +32,9 @@ async function collectBothSources(): Promise<void> {
 }
 
 async function readTable(page: Page): Promise<string[][]> {
-  const table = page.getByRole("table", { name: "Skills by share of posts" });
-  await table.waitFor();
-  const rows = await table.locator("tbody tr").all();
+  const tables = page.getByRole("table", { name: "skills by share of posts" });
+  await tables.first().waitFor();
+  const rows = await tables.locator("tbody tr").all();
   return Promise.all(rows.map(async (row) => (await row.locator("td").allInnerTexts()).map((cell) => cell.replace(/\s+/g, " ").trim()).filter(Boolean).slice(1)));
 }
 
@@ -47,10 +47,10 @@ async function homeFigures(): Promise<{ latest: string | undefined; skills: stri
 }
 
 const BOTH_SOURCES = [
-  ["Kafka", "50%", "–"],
   ["Python", "38%", "–"],
-  ["Kubernetes", "13%", "–"],
   ["Rust", "13%", "–"],
+  ["Kubernetes", "13%", "–"],
+  ["Kafka", "50%", "–"],
 ];
 
 it("counts posts from every source in one set of figures", async () => {

@@ -1,16 +1,19 @@
 # Trends
 
-The home page shows how each skill's share of posts is changing over the latest 12 months: the biggest risers and fallers, then every skill ranked by its share in the latest month.
+The home page shows how each skill's share of posts is changing over the latest 12 months: a total for each type of skill, the biggest risers and fallers, then a section for each type with its skills ranked by share in the latest month.
 
 ## Sub-features
 
 - `trends-empty` shows `The first months are still being collected.` until one thread has completed.
-- `trends-movers` lists up to five skills each under `Rising` and `Falling`. Only changes that are clear at 99% are listed, each with the two average shares it compares. An empty list says `No clear movers.`
+- `trends-search` finds a skill by name or common alias, such as `k8s`. Enter opens the first match. A search with no match says `No skill we track matches “<text>”.`
+- `trends-overview` shows each type with its total and change, and links to its section. A post naming several skills of a type counts once.
+- `trends-movers` lists up to five skills each under `Rising` and `Falling`. Only changes that are clear at 99% are listed, each with its type and the two average shares it compares. An empty list says `No clear movers.`
 - `trends-movers-waiting` replaces them with `Rising and falling skills appear once there are enough months to compare.` until each half has 3 months.
-- `trends-table` has rank, skill, trend line, latest share and change. The share column names the latest month, every source and its number of posts. A change that is not clear says `No clear change`, with its figures and no arrow.
+- `trends-section` has a takeaway, the type's total and change, and a link to its own page. The takeaway says rising or falling only when a change is clear.
+- `trends-table`, one in each section, has rank, skill, trend line, latest share and change. The share column names the latest month, every source and its number of posts. A change that is not clear says `No clear change`, with its figures and no arrow.
 - `trends-unfinished` adds `(unfinished)` to the latest month until it ends, in UTC.
-- `trends-narrowed` limits both movers lists and the table to one type or group, with `Showing: <name>.` and a link back to all skills. Unknown values show every skill.
-- `trends-passive` has no form, button or input, and `/threads/<id>` returns 404.
+- `trends-narrowed` limits the overview, both movers lists and the sections to one type or group. The overview is left out when one type is shown. The page says `Showing: <name>.`, with a link back to all skills. Unknown values show every skill.
+- `trends-passive` has no controls other than the search, and `/threads/<id>` returns 404.
 
 ## How to get to it (user POV)
 

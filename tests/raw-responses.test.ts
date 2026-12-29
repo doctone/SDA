@@ -44,7 +44,7 @@ const GONE = { raw: 0, versions: 0, comments: 0, mentions: 0 };
 
 async function homePageText(): Promise<string> {
   const page = await openPage("/");
-  await page.getByRole("table", { name: "Skills by share of posts" }).waitFor();
+  await page.getByRole("table", { name: "skills by share of posts" }).first().waitFor();
   const text = await page.getByRole("main").innerText();
   await page.context().close();
   return text;

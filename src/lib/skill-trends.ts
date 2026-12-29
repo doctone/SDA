@@ -4,7 +4,7 @@ import { getSql } from "./db";
 import { readEnv } from "./env";
 import type { MentionClass } from "./extraction";
 import { getShownExtractionVersion } from "./extraction-versions";
-import { SKILLS, type SkillDefinition } from "./skills";
+import { SKILL_TYPES, SKILLS, type SkillDefinition, type SkillType } from "./skills";
 
 /** Months of data each half needs before the two are compared. */
 export const MIN_MONTHS_PER_HALF = 3;
@@ -32,12 +32,16 @@ export type ShareChange = {
   isClear: boolean;
 };
 
-export type SkillTrend = Pick<SkillDefinition, "key" | "label" | "type" | "groups"> & {
+export type Trend = {
   points: MonthPoint[];
   latest: MonthPoint;
   /** Mean monthly share of the latest half against the half before. Null until both have enough months. */
   change: ShareChange | null;
 };
+
+export type SkillTrend = Trend & Pick<SkillDefinition, "key" | "label" | "type" | "groups">;
+
+export type TypeTrend = Trend & { type: SkillType; skills: SkillTrend[] };
 
 export type SkillTrends = {
   months: string[];
@@ -47,11 +51,12 @@ export type SkillTrends = {
   changeLeavesOutPlaces: boolean;
   /** Ranked by share in the latest month. */
   skills: SkillTrend[];
+  types: TypeTrend[];
 };
 
 type MonthRow = { source: string; place: string; month: string; postings: number };
 type ReadingRow = { place: string; firstMonth: string; lastMonth: string };
-type CountRow = { month: string; skillKey: string; isCompared: boolean; mentioned: number; askedFor: number };
+type CountRow = { month: string; subject: string; isCompared: boolean; mentioned: number; askedFor: number };
 
 function monthsEndingAt(latest: string, count: number): string[] {
   const [year, month] = latest.split("-").map(Number);
@@ -89,16 +94,8 @@ function weighMonths(months: string[], postings: Map<string, number>): MonthWeig
   });
 }
 
-function toTrend(skill: SkillDefinition, points: MonthPoint[], change: ShareChange | null): SkillTrend {
-  return {
-    key: skill.key,
-    label: skill.label,
-    type: skill.type,
-    groups: skill.groups,
-    points,
-    latest: points[points.length - 1],
-    change,
-  };
+function typeSubject(type: SkillType): string {
+  return `type ${type}`;
 }
 
 function groupSourcesByMonth(rows: MonthRow[]): Map<string, string[]> {
@@ -151,7 +148,7 @@ function sumPostings(rows: MonthRow[]): number {
 }
 
 /** Null until a first month has been collected. Months still being collected for the first time are left out. */
-export async function getSkillTrends(): Promise<SkillTrends | null> {
+export async function getSkillTrends(shownSkills: readonly SkillDefinition[] = SKILLS): Promise<SkillTrends | null> {
   const sql = getSql();
   const version = await getShownExtractionVersion();
   const companySources = SOURCES.filter(({ comparesCompanies }) => comparesCompanies).map(({ name }) => name);
@@ -190,27 +187,35 @@ export async function getSkillTrends(): Promise<SkillTrends | null> {
   const allPostings = sumByMonth(monthRows);
   const comparablePostings = sumByMonth(monthRows.filter(({ place }) => comparablePlaces.includes(place)));
   const comparedPosts = sql`select post_id, month from (${readPosts}) p where place = any(${comparablePlaces})`;
+  const mentions = sql`
+    select post_id, skill_key as subject, mention_class from skill_mentions where extraction_version = ${version}
+    union all
+    select m.post_id, t.subject, m.mention_class
+    from skill_mentions m
+    join unnest(${shownSkills.map(({ key }) => key)}::text[], ${shownSkills.map(({ type }) => typeSubject(type))}::text[]) as t (skill_key, subject) on t.skill_key = m.skill_key
+    where m.extraction_version = ${version}
+  `;
   const loadCounts = sql<CountRow[]>`
     select
       p.month,
-      m.skill_key as "skillKey",
+      m.subject,
       p.place = any(${comparablePlaces}) as "isCompared",
       count(distinct p.post_id)::integer as mentioned,
       (count(distinct p.post_id) filter (where m.mention_class in ('requested', 'preferred')))::integer as "askedFor"
     from (${readPosts}) p
-    join skill_mentions m on m.post_id = p.post_id and m.extraction_version = ${version}
-    group by p.month, m.skill_key, "isCompared"
+    join (${mentions}) m on m.post_id = p.post_id
+    group by p.month, m.subject, "isCompared"
   `;
-  const [countRows, evidence] = await Promise.all([loadCounts, getChangeEvidence(sql, comparedPosts, weighMonths(months, comparablePostings), version)]);
-  const countsOf = Map.groupBy(countRows, (row) => `${row.skillKey} ${row.month}`);
+  const [countRows, evidence] = await Promise.all([loadCounts, getChangeEvidence(sql, comparedPosts, mentions, weighMonths(months, comparablePostings))]);
+  const countsOf = Map.groupBy(countRows, (row) => `${row.subject} ${row.month}`);
 
   const currentMonth = new Date().toISOString().slice(0, 7);
   const isUnfinished = (month: string) => month >= currentMonth;
 
-  const toPoints = (skillKey: string, postingsByMonth: Map<string, number>, isIncluded: (count: CountRow) => boolean): MonthPoint[] =>
+  const toPoints = (subject: string, postingsByMonth: Map<string, number>, isIncluded: (count: CountRow) => boolean): MonthPoint[] =>
     months.map((month) => {
       const postings = postingsByMonth.get(month) ?? 0;
-      const counts = (countsOf.get(`${skillKey} ${month}`) ?? []).filter(isIncluded);
+      const counts = (countsOf.get(`${subject} ${month}`) ?? []).filter(isIncluded);
       const mentioned = counts.reduce((sum, count) => sum + count.mentioned, 0);
       return {
         month,
@@ -223,12 +228,20 @@ export async function getSkillTrends(): Promise<SkillTrends | null> {
       };
     });
 
-  const skills = SKILLS.map((skill) => {
-    const comparablePoints = toPoints(skill.key, comparablePostings, ({ isCompared }) => isCompared);
-    return toTrend(skill, toPoints(skill.key, allPostings, () => true), compareHalves(comparablePoints, evidence.get(skill.key)));
-  })
+  const toTrend = (subject: string): Trend => {
+    const points = toPoints(subject, allPostings, () => true);
+    const comparablePoints = toPoints(subject, comparablePostings, ({ isCompared }) => isCompared);
+    return { points, latest: points[points.length - 1], change: compareHalves(comparablePoints, evidence.get(subject)) };
+  };
+
+  const skills = shownSkills
+    .map(({ key, label, type, groups }): SkillTrend => ({ key, label, type, groups, ...toTrend(key) }))
     .filter((skill) => countMentions(skill.points) > 0)
     .sort((a, b) => b.latest.mentioned - a.latest.mentioned || countMentions(b.points) - countMentions(a.points) || a.label.localeCompare(b.label));
+
+  const types = SKILL_TYPES.map((type): TypeTrend => ({ type, skills: skills.filter((skill) => skill.type === type), ...toTrend(typeSubject(type)) })).filter(
+    (type) => type.skills.length > 0,
+  );
 
   return {
     months,
@@ -237,6 +250,7 @@ export async function getSkillTrends(): Promise<SkillTrends | null> {
     isLatestUnfinished: isUnfinished(latestMonth),
     changeLeavesOutPlaces: comparablePlaces.length > 0 && monthRows.some(({ place, month }) => month === latestMonth && !comparablePlaces.includes(place)),
     skills,
+    types,
   };
 }
 

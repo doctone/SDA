@@ -31,5 +31,5 @@ Each feature file starts with an H1 title and one paragraph on the user-visible 
 
 ## Features
 
-- [Trends](./trends.md) covers the home page: rising and falling skills and the ranked table.
+- [Trends](./trends.md) covers the home page: search, totals by type, rising and falling skills, and a ranked table for each type.
 - [Skill page](./skill-page.md) covers one skill's chart, monthly figures and quotes.
