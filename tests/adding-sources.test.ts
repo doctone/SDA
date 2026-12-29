@@ -36,9 +36,9 @@ const labelOf = (count: number) => formatMonth(monthsAgo(count).toISOString().sl
 
 async function readHome(url: string): Promise<{ latest: string | undefined; skills: string[][] }> {
   const page = await openPage(url);
-  const table = page.getByRole("table", { name: "Skills by share of posts" });
-  await table.waitFor();
-  const rows = await table.locator("tbody tr").all();
+  const tables = page.getByRole("table", { name: "skills by share of posts" });
+  await tables.first().waitFor();
+  const rows = await tables.locator("tbody tr").all();
   const skills = await Promise.all(rows.map(async (row) => (await row.locator("td").allInnerTexts()).map((cell) => cell.trim()).filter(Boolean).slice(1, 3)));
   const latest = /Latest: (.*? posts?) from every source\./.exec(await page.getByRole("main").innerText())?.[1];
   await page.context().close();
@@ -83,8 +83,8 @@ it("collects, rebuilds and counts a source added with its own file and one entry
   const expected = {
     latest: `${labelOf(0)} (unfinished), 4 posts`,
     skills: [
-      ["Kafka", "50%"],
       ["Python", "50%"],
+      ["Kafka", "50%"],
     ],
   };
   expect(await readHome(url)).toEqual(expected);

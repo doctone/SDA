@@ -12,7 +12,7 @@ export function parseSkillFilter(searchParams: Record<string, string | string[] 
   return skillFilterSchema.parse(searchParams);
 }
 
-export function filterSkills<T extends Pick<SkillDefinition, "type" | "groups">>(skills: T[], { type, group }: SkillFilter): T[] {
+export function filterSkills(skills: readonly SkillDefinition[], { type, group }: SkillFilter): SkillDefinition[] {
   return skills.filter((skill) => (!type || skill.type === type) && (!group || skill.groups.includes(group)));
 }
 

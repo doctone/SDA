@@ -25,9 +25,9 @@ async function moveStoredPostsToOldVersion(): Promise<void> {
 }
 
 async function readShares(page: Page): Promise<string[][]> {
-  const table = page.getByRole("table", { name: "Skills by share of posts" });
-  await table.waitFor();
-  const rows = await table.locator("tbody tr").all();
+  const tables = page.getByRole("table", { name: "skills by share of posts" });
+  await tables.first().waitFor();
+  const rows = await tables.locator("tbody tr").all();
   return Promise.all(rows.map(async (row) => (await row.locator("td").allInnerTexts()).map((cell) => cell.trim()).filter(Boolean).slice(1, 3)));
 }
 
@@ -80,9 +80,9 @@ it("starts reading when a worker starts and keeps the old figures on the pages u
 
   const after = await openPage("/");
   expect(await readShares(after)).toEqual([
-    ["Kafka", "100%"],
     ["Python", "0%"],
     ["Rust", "0%"],
+    ["Kafka", "100%"],
   ]);
   expect(await after.getByText("Latest: Jul 2026, 1 post from every source.").count()).toBe(1);
   await after.goto("/skills/rust");
@@ -114,8 +114,8 @@ it("shows newly tracked skills in past months from stored posts, without asking 
   expect(await readShares(after)).toEqual([
     ["Python", "100%"],
     ["AI agents", "0%"],
-    ["Claude Code", "0%"],
     ["MCP", "0%"],
+    ["Claude Code", "0%"],
   ]);
   for (const skill of ["agents", "mcp", "claude-code"]) {
     await after.goto(`/skills/${skill}`);
