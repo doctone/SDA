@@ -44,9 +44,13 @@ async function readMovers(page: Page, name: string): Promise<string[]> {
   return items.map(squash);
 }
 
-const readOverview = (page: Page) => readMovers(page, "Types of skill");
+async function readOverview(page: Page): Promise<string[]> {
+  await page.getByRole("region", { name: "Types of skill" }).waitFor();
+  return readMovers(page, "Types of skill");
+}
 
 async function readSummary(page: Page, type: string): Promise<{ takeaway: string; total: string }> {
+  await sectionOf(page, type).waitFor();
   const [takeaway, total] = await sectionOf(page, type).getByRole("paragraph").allInnerTexts();
   return { takeaway: squash(takeaway), total: squash(total) };
 }
