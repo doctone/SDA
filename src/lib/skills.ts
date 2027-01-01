@@ -221,5 +221,3 @@ export const SKILLS: readonly SkillDefinition[] = [
   { key: "scala", label: "Scala", type: "language", groups: [], pattern: wordOrCompound("scala") },
   { key: "elasticsearch", label: "Elasticsearch", type: "database", groups: [], pattern: wordOrCompound("elastic ?search") },
 ];
-
-export const SKILL_LABELS: Record<string, string> = Object.fromEntries(SKILLS.map((skill) => [skill.key, skill.label]));
