@@ -91,7 +91,7 @@ it("starts reading when a worker starts and keeps the old figures on the pages u
 
 it("shows newly tracked skills in past months from stored posts, without asking HN", async () => {
   await hn.publish(
-    ...monthlyThread(2026, 5, ["We build AI agents and MCP servers.", "Claude Code daily."]),
+    ...monthlyThread(2026, 5, ["You will build AI agents and MCP servers.", "Claude Code daily."]),
     ...monthlyThread(2026, 6, ["Python.", "Python."]),
   );
   await runScheduledCollection();
@@ -123,6 +123,35 @@ it("shows newly tracked skills in past months from stored posts, without asking 
     await after.getByRole("row", { name: "May 2026 50% 1 2" }).waitFor();
     expect(await countQuotes(after)).toBe(1);
   }
+  expect(await hn.requests()).toEqual(requestsBefore);
+});
+
+it("stops counting company descriptions as AI agents in past months, without asking HN", async () => {
+  const product = "We build AI agents for banks with Python.";
+  await hn.publish(...monthlyThread(2026, 5, [product, "You will build AI agents."]), ...monthlyThread(2026, 6, [product, "Python."]));
+  await runScheduledCollection();
+  await moveStoredPostsToOldVersion();
+  await sql`insert into skill_mentions (post_id, comment_id, skill_key, mention_class, excerpt, extraction_version)
+    select p.id, p.source_id::bigint, 'agents', 'unclassified', ${product}, ${OLD_VERSION} from posts p where p.text like ${`%${product}%`}`;
+  const before = await openPage("/skills/agents");
+  await before.getByText("Monthly figures").click();
+  await before.getByRole("row", { name: "Jun 2026 50% 1 2" }).waitFor();
+  await before.getByRole("row", { name: "May 2026 100% 2 2" }).waitFor();
+  await before.context().close();
+  const requestsBefore = await hn.requests();
+
+  await startNewWorker();
+  await readingFinished();
+
+  const after = await openPage("/skills/agents");
+  await after.getByText("Monthly figures").click();
+  await after.getByRole("row", { name: "Jun 2026 0% 0 2" }).waitFor();
+  await after.getByRole("row", { name: "May 2026 50% 1 2" }).waitFor();
+  expect(await countQuotes(after)).toBe(1);
+  await after.goto("/skills/python");
+  await after.getByText("Monthly figures").click();
+  await after.getByRole("row", { name: "Jun 2026 100% 2 2" }).waitFor();
+  await after.getByRole("row", { name: "May 2026 50% 1 2" }).waitFor();
   expect(await hn.requests()).toEqual(requestsBefore);
 });
 

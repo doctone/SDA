@@ -37,6 +37,7 @@ export type SkillDefinition = {
   type: SkillType;
   groups: readonly SkillGroup[];
   pattern: RegExp;
+  countsOnlyAboutTheWork?: boolean;
 };
 
 const word = (source: string, flags = "i") => new RegExp(`(?<![\\w.+#-])(?:${source})(?![\\w+#-])`, `${flags}g`);
@@ -179,7 +180,7 @@ export const SKILLS: readonly SkillDefinition[] = [
   { key: "pytorch", label: "PyTorch", type: "machine-learning", groups: [], pattern: word("pytorch") },
   { key: "tensorflow", label: "TensorFlow", type: "machine-learning", groups: [], pattern: word("tensorflow") },
   { key: "llm", label: "LLMs", type: "building-with-ai", groups: [], pattern: wordOrCompound("LLMs?|large language models?") },
-  { key: "agents", label: "AI agents", type: "building-with-ai", groups: [], pattern: AGENTS },
+  { key: "agents", label: "AI agents", type: "building-with-ai", groups: [], pattern: AGENTS, countsOnlyAboutTheWork: true },
   { key: "mcp", label: "MCP", type: "building-with-ai", groups: [], pattern: wordOrCompound("(?<!MCS[AED]s?[,/ ]+)MCPs?(?!\\s*(?:certifi|[,/]\\s*MCS))|model context protocol") },
   { key: "evals", label: "Evals", type: "building-with-ai", groups: [], pattern: EVALS },
   { key: "openai", label: "OpenAI", type: "ai-models", groups: [], pattern: OPENAI },

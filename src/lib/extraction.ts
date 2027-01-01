@@ -1,8 +1,9 @@
+import { findSegmentsAboutTheCompany } from "./about-the-work";
 import type { HnItem } from "./hn";
 import { HIRING_ACCOUNT, hnHtmlToPlainText } from "./hn";
-import { SKILLS } from "./skills";
+import { SKILLS, type SkillDefinition } from "./skills";
 
-export const EXTRACTION_VERSION = "v4";
+export const EXTRACTION_VERSION = "v5";
 
 export type Eligibility = "posting" | "not_posting" | "excluded";
 
@@ -87,15 +88,27 @@ function toExcerpt(segment: string): string {
   return segment.length > EXCERPT_LIMIT ? `${segment.slice(0, EXCERPT_LIMIT - 1)}…` : segment;
 }
 
-export function extractSkillMentions(plainText: string): SkillMention[] {
+function isNamedIn(skill: SkillDefinition, text: string): boolean {
+  skill.pattern.lastIndex = 0;
+  return skill.pattern.test(text);
+}
+
+export function extractSkillMentions(plainText: string, jobTitle?: string): SkillMention[] {
   const segments = splitSegments(plainText);
+  const aboutTheCompany = findSegmentsAboutTheCompany(segments);
   const mentions: SkillMention[] = [];
+  if (jobTitle !== undefined) {
+    for (const skill of SKILLS) {
+      if (skill.countsOnlyAboutTheWork && isNamedIn(skill, jobTitle)) {
+        mentions.push({ skillKey: skill.key, mentionClass: "header", excerpt: toExcerpt(jobTitle) });
+      }
+    }
+  }
   segments.forEach((segment, index) => {
     const isHeader = index === 0 && segment.includes("|");
     const mentionClass = classifySegment(segment, isHeader);
     for (const skill of SKILLS) {
-      skill.pattern.lastIndex = 0;
-      if (skill.pattern.test(segment)) {
+      if (isNamedIn(skill, segment) && !(skill.countsOnlyAboutTheWork && aboutTheCompany[index])) {
         mentions.push({ skillKey: skill.key, mentionClass, excerpt: toExcerpt(segment) });
       }
     }

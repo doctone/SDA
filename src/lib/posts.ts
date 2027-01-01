@@ -58,11 +58,11 @@ export async function deletePosts(tx: TransactionSql, source: string, sourceIds:
   await tx`delete from posts where source = ${source} and source_id = any(${sourceIds})`;
 }
 
-export async function storePostMentions(tx: TransactionSql, posts: { id: string; text: string; commentId?: number }[]): Promise<void> {
+export async function storePostMentions(tx: TransactionSql, posts: { id: string; text: string; jobTitle?: string; commentId?: number }[]): Promise<void> {
   const postIds = posts.map(({ id }) => id);
   await tx`delete from skill_mentions where post_id = any(${postIds}::bigint[]) and extraction_version = ${EXTRACTION_VERSION}`;
-  const mentions = posts.flatMap(({ id, text, commentId }) =>
-    extractSkillMentions(text).map((mention) => ({
+  const mentions = posts.flatMap(({ id, text, jobTitle, commentId }) =>
+    extractSkillMentions(text, jobTitle).map((mention) => ({
       post_id: id,
       comment_id: commentId ?? null,
       skill_key: mention.skillKey,
@@ -101,6 +101,6 @@ export async function findUnreadPostsFrom(source: string, limit: number): Promis
 export async function readPostsAsStored(ids: string[]): Promise<void> {
   const sql = getSql();
   await sql.begin(async (tx) => {
-    await storePostMentions(tx, await tx<{ id: string; text: string }[]>`select id, text from posts where id = any(${ids}::bigint[]) order by id`);
+    await storePostMentions(tx, await tx<{ id: string; text: string; jobTitle: string }[]>`select id, text, title as "jobTitle" from posts where id = any(${ids}::bigint[]) order by id`);
   });
 }
