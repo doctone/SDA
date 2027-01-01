@@ -8,6 +8,8 @@ One page per skill: its latest share and change, a chart of share by month, the 
 - `skill-chart` draws share by month from zero, with a break at any month that has not been collected.
 - `skill-month` shows one month's count, share and total above the chart: the latest, or the one picked by hovering, tapping, sliding or the arrow keys.
 - `skill-figures` opens a table of month, share, posts mentioning it and all posts.
+- `skill-pairings` lists up to 8 skills that are clearly more common in posts naming this one, with both shares, or says that none is.
+- `skill-same-type` links to the other skills of the same type with their latest share, and marks the current one.
 - `skill-quotes` lists the latest 50 posts, newest first, one quote each, with the skill in `mark` and a link to the original post.
 - `skill-none` shows `No posts mention <Skill> in the months collected so far.`
 - `skill-unknown` shows the not-found page for a key that is not in `src/lib/skills.ts`.

@@ -75,6 +75,11 @@ page with either, for example `/?type=database` or `/?group=data-pipelines`.
 | AI models | `ai-models` |
 | AI coding tools | `ai-coding-tools` |
 
+A skill's page lists up to 8 skills that are clearly more common in posts that name it than in
+all posts, ranked by how many times more common. "Clearly" is the rule from
+[ADR 6](docs/adr/0006-only-clear-changes-rise-or-fall.md): at least 10 employers name both, and
+all the posts from one employer are one piece of evidence. See `src/lib/skill-pairings.ts`.
+
 The groups are `data-pipelines`, `web-frontend`, `web-backend` and `mobile`.
 
 | Service | URL |

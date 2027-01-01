@@ -8,7 +8,7 @@ export type MonthWeight = { month: string; weight: number };
 
 export type ChangeEvidence = { subject: string; employers: number; variance: number };
 
-const employerOf = (sql: Sql) => sql`
+export const employerOf = (sql: Sql) => sql`
   coalesce(
     nullif(
       regexp_replace(

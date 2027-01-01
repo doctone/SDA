@@ -4,12 +4,14 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { ChangeCoverageNote } from "@/components/change-coverage-note";
 import { HighlightedExcerpt } from "@/components/highlighted-excerpt";
+import { SameTypeSkills } from "@/components/same-type-skills";
 import { SkillChange } from "@/components/skill-change";
+import { SkillPairings } from "@/components/skill-pairings";
 import { TrendChart } from "@/components/trend-chart";
 import type { MentionClass } from "@/lib/extraction";
 import { formatDay, formatShare, formatShownMonth } from "@/lib/format";
 import { getSkillQuotes, getSkillTrends, type MonthPoint } from "@/lib/skill-trends";
-import { SKILL_LABELS } from "@/lib/skills";
+import { SKILLS } from "@/lib/skills";
 
 const QUOTES_SHOWN = 50;
 
@@ -37,10 +39,11 @@ export default function SkillPage(props: PageProps<"/skills/[key]">) {
 async function SkillView({ params }: PageProps<"/skills/[key]">) {
   await connection();
   const { key } = await params;
-  if (!Object.hasOwn(SKILL_LABELS, key)) {
+  const definition = SKILLS.find((candidate) => candidate.key === key);
+  if (!definition) {
     notFound();
   }
-  const label = SKILL_LABELS[key];
+  const { label, type } = definition;
   const trends = await getSkillTrends();
   const skill = trends?.skills.find((candidate) => candidate.key === key);
   if (!trends || !skill) {
@@ -48,6 +51,7 @@ async function SkillView({ params }: PageProps<"/skills/[key]">) {
       <>
         <h1 className="title mt-6">{label}</h1>
         <p className="card-empty mt-8 p-6 text-sm text-muted">No posts mention {label} in the months collected so far.</p>
+        {trends && <SameTypeSkills skillKey={key} type={type} trends={trends} />}
       </>
     );
   }
@@ -71,6 +75,8 @@ async function SkillView({ params }: PageProps<"/skills/[key]">) {
       {trends.changeLeavesOutPlaces && <ChangeCoverageNote className="mt-1" />}
       <TrendChart points={skill.points} label={label} />
       <MonthlyFigures points={skill.points} />
+      <SkillPairings skillKey={key} label={label} months={trends.months} />
+      <SameTypeSkills skillKey={key} type={type} trends={trends} />
       <Quotes skillKey={key} fromMonth={trends.months[0]} />
     </>
   );
