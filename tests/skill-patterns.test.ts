@@ -182,13 +182,15 @@ const CASES: Record<string, { matches: string[]; ignores: string[] }> = {
 
 const skillsIn = (text: string) => extractSkillMentions(text).map((mention) => mention.skillKey);
 
+const skillsInWork = (text: string) => skillsIn(`The role\n${text}`);
+
 describe.each(Object.entries(CASES))("%s pattern", (skillKey, { matches, ignores }) => {
   it.each(matches)("matches “%s”", (text) => {
-    expect(skillsIn(text)).toContain(skillKey);
+    expect(skillsInWork(text)).toContain(skillKey);
   });
 
   it.each(ignores)("ignores “%s”", (text) => {
-    expect(skillsIn(text)).not.toContain(skillKey);
+    expect(skillsInWork(text)).not.toContain(skillKey);
   });
 });
 

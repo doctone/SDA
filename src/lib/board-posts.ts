@@ -19,14 +19,14 @@ async function readSavedJobs(tx: TransactionSql, source: string, board: string):
   `;
 }
 
-async function findReadTexts(tx: TransactionSql, source: string, board: string): Promise<Map<string, string>> {
-  const rows = await tx<{ sourceId: string; text: string }[]>`
-    select p.source_id as "sourceId", p.text
+async function findReadPosts(tx: TransactionSql, source: string, board: string): Promise<Map<string, Pick<Post, "title" | "text">>> {
+  const rows = await tx<{ sourceId: string; title: string; text: string }[]>`
+    select p.source_id as "sourceId", p.title, p.text
     from posts p
     join post_extractions e on e.post_id = p.id and e.extraction_version = ${EXTRACTION_VERSION}
     where p.source = ${source} and p.source_id like ${`${board}/%`}
   `;
-  return new Map(rows.map(({ sourceId, text }) => [sourceId, text]));
+  return new Map(rows.map(({ sourceId, title, text }) => [sourceId, { title, text }]));
 }
 
 export async function buildBoardPosts({ source, boards, jobsTable, parseListing }: JobBoardSystem, board: string): Promise<{ unreadable: string[] }> {
@@ -46,7 +46,7 @@ export async function buildBoardPosts({ source, boards, jobsTable, parseListing 
         details: { in_uk: decideUkLocation(ukEvidence.location, ukEvidence.offices), is_tech: isTechJob(title, departments) },
       });
     }
-    const readTexts = await findReadTexts(tx, source, board);
+    const readPosts = await findReadPosts(tx, source, board);
     const ids = await storePosts(tx, built.map(({ post }) => post));
     const stored = built.flatMap(({ post, details }) => {
       const id = ids.get(post.sourceId);
@@ -58,8 +58,11 @@ export async function buildBoardPosts({ source, boards, jobsTable, parseListing 
         on conflict (post_id) do update set in_uk = excluded.in_uk, is_tech = excluded.is_tech
       `;
     }
-    const changed = stored.filter(({ post }) => readTexts.get(post.sourceId) !== post.text);
-    await storePostMentions(tx, changed.map(({ id, post }) => ({ id, text: post.text })));
+    const changed = stored.filter(({ post: { sourceId, title, text } }) => {
+      const read = readPosts.get(sourceId);
+      return read?.title !== title || read.text !== text;
+    });
+    await storePostMentions(tx, changed.map(({ id, post }) => ({ id, text: post.text, jobTitle: post.title })));
     return { unreadable };
   });
 }
